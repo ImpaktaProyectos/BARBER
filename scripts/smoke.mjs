@@ -1,0 +1,91 @@
+// Prueba end-to-end contra un servidor en marcha: BASE=http://localhost:3100 npm run test:smoke
+const BASE = process.env.BASE || 'http://localhost:3100';
+let pass = 0, fail = 0;
+function check(name, cond, extra = '') { if (cond) { pass++; console.log(`  OK  ${name}`); } else { fail++; console.log(`FALLO ${name} ${extra}`); } }
+function jar() {
+  let cookie = '';
+  return async (path, opts = {}) => {
+    const r = await fetch(BASE + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) } });
+    const set = r.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    let body = {}; try { body = await r.json(); } catch {}
+    return { status: r.status, body };
+  };
+}
+const stamp = Date.now().toString(36);
+// Próximo lunes (día abierto por defecto) dentro de 7-13 días
+const d = new Date(); d.setDate(d.getDate() + 7); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
+const date = d.toISOString().slice(0, 10);
+
+const A = jar(), B = jar(), pub = jar();
+console.log(`BASE=${BASE} fecha=${date} sufijo=${stamp}`);
+
+let r = await pub('/api/health');
+check('health ok + storage declarado', r.status === 200 && ['postgres', 'blob', 'file'].includes(r.body.storage), JSON.stringify(r.body));
+console.log(`  storage=${r.body.storage} persistent=${r.body.persistent}`);
+
+r = await A('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: `Barbería A ${stamp}`, slug: `a-${stamp}`, email: `a-${stamp}@test.es`, password: 'password123' }) });
+check('registro negocio A (201 + slug)', r.status === 201 && r.body.business.slug === `a-${stamp}`, JSON.stringify(r.body));
+r = await B('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: `Barbería B ${stamp}`, slug: `b-${stamp}`, email: `b-${stamp}@test.es`, password: 'password123' }) });
+check('registro negocio B (201)', r.status === 201, JSON.stringify(r.body));
+r = await pub('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: 'Dup', slug: `a-${stamp}`, email: `x-${stamp}@test.es`, password: 'password123' }) });
+check('slug duplicado rechazado (409)', r.status === 409);
+r = await pub('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: `a-${stamp}@test.es`, password: 'mala-clave' }) });
+check('login con clave mala rechazado (401)', r.status === 401);
+const A2 = jar();
+r = await A2('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: `a-${stamp}@test.es`, password: 'password123' }) });
+check('login A correcto', r.status === 200 && r.body.business.slug === `a-${stamp}`);
+
+r = await A('/api/services', { method: 'POST', body: JSON.stringify({ name: 'Corte + barba', price: 22, durationMin: 45, featured: true, offerPrice: 18 }) });
+check('A crea servicio con oferta', r.status === 201 && r.body.service.offerPriceCents === 1800, JSON.stringify(r.body));
+const svcId = r.body.service.id;
+
+r = await pub(`/api/public/a-${stamp}`);
+check('página pública A lista servicios', r.status === 200 && r.body.services.some((s) => s.id === svcId));
+r = await pub(`/api/public/a-${stamp}/slots?date=${date}&serviceId=${svcId}`);
+check('huecos reales L 10-20 (primer hueco 10:00)', r.status === 200 && r.body.slots[0]?.time === '10:00' && r.body.slots.length > 10, JSON.stringify(r.body.slots?.slice(0, 3)));
+
+r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Uno', clientPhone: '600111222', serviceId: svcId, date, startMin: 600 }) });
+check('reserva pública sin cuenta + código privado', r.status === 201 && !!r.body.code, JSON.stringify(r.body));
+r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Dos', clientPhone: '600333444', serviceId: svcId, date, startMin: 600 }) });
+check('hueco ocupado rechazado (409)', r.status === 409, JSON.stringify(r.body));
+r = await pub(`/api/public/a-${stamp}/slots?date=${date}&serviceId=${svcId}`);
+check('hueco ocupado ya no aparece en slots', !r.body.slots.some((s) => s.startMin === 600));
+
+r = await pub(`/api/public/a-${stamp}/waitlist`, { method: 'POST', body: JSON.stringify({ clientName: 'Espera Uno', clientPhone: '600555666', serviceId: svcId, preferredDate: date }) });
+check('alta en lista de espera (posición 1)', r.status === 201 && r.body.position === 1, JSON.stringify(r.body));
+
+// Aislamiento
+r = await B('/api/appointments');
+check('aislamiento: B no ve citas de A', r.status === 200 && r.body.appointments.length === 0, JSON.stringify(r.body.appointments));
+r = await B('/api/services');
+check('aislamiento: B no ve servicio de A', !r.body.services.some((s) => s.id === svcId));
+r = await B('/api/waitlist');
+check('aislamiento: B no ve lista de espera de A', r.body.waitlist.length === 0);
+r = await pub('/api/appointments');
+check('sin sesión no hay panel (401)', r.status === 401);
+
+r = await A('/api/appointments');
+const appt = r.body.appointments.find((a) => a.clientName === 'Cliente Uno');
+check('A ve su cita en agenda', !!appt);
+r = await B(`/api/appointments/${appt.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }) });
+check('aislamiento: B no puede cancelar cita de A (404)', r.status === 404);
+
+// Cancelar -> oferta al primero de la espera
+r = await A(`/api/appointments/${appt.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }) });
+check('cancelar genera oferta al primero de la espera', r.status === 200 && r.body.offer?.clientName === 'Espera Uno' && !!r.body.offer.expiresAt, JSON.stringify(r.body));
+const offerId = r.body.offer.id;
+r = await A('/api/waitlist');
+check('oferta registrada y cliente en estado offered', r.body.offers.some((o) => o.id === offerId && o.status === 'pending') && r.body.waitlist[0].status === 'offered');
+
+r = await A(`/api/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify({ action: 'accept' }) });
+check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clientName === 'Espera Uno' && r.body.appointment.startMin === 600, JSON.stringify(r.body));
+
+// Páginas HTML
+for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
+  const res = await fetch(BASE + path);
+  check(`GET ${path} -> 200`, res.status === 200, String(res.status));
+}
+
+console.log(`\nRESULTADO: ${pass} OK, ${fail} fallos`);
+process.exit(fail ? 1 : 0);
