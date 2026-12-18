@@ -1,7 +1,7 @@
 import { json, err, isDate, isEmail, fmtMin } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 import crypto from 'crypto';
-import { sendBookingConfirmation } from '@/lib/email';
+import { sendBookingConfirmation, bookingCalendar } from '@/lib/email';
 import { enqueueAppointmentWhatsApp, processWhatsAppQueue } from '@/lib/whatsapp';
 import { enqueuePanelNewBooking, processPushQueue } from '@/lib/push';
 export const dynamic = 'force-dynamic';
@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   await processWhatsAppQueue().catch(() => []); // confirmación inmediata si hay credenciales; si no, queda skipped honesto
   const pushQueued = (await enqueuePanelNewBooking(b, appt, service.name, `${new URL(req.url).origin}/${b.slug}`).catch(() => [])).length;
   await processPushQueue().catch(() => null);
-  const email = await sendBookingConfirmation({ to: clientEmail, clientName: appt.clientName, business: b.name, service: service.name, date: appt.date, time: fmtMin(startMin), code: appt.code });
-  return json({ ok: true, code: appt.code, date: appt.date, time: fmtMin(startMin), service: service.name, business: b.name, emailStatus: email.status, whatsappQueued: wa.length, pushQueued }, 201);
+  const mail = { to: clientEmail, clientName: appt.clientName, brand: b, service: service.name, date: appt.date, time: fmtMin(startMin), startMin, endMin, code: appt.code, appointmentId: appt.id, origin: new URL(req.url).origin };
+  const email = await sendBookingConfirmation(mail);
+  return json({ ok: true, code: appt.code, date: appt.date, time: fmtMin(startMin), endTime: fmtMin(endMin), service: service.name, business: b.name, emailStatus: email.status, calendar: bookingCalendar(mail), whatsappQueued: wa.length, pushQueued }, 201);
 }

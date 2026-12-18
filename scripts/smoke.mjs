@@ -113,6 +113,35 @@ check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clie
   check('aislamiento: B no hereda reseñas de A', r.body.reviewUrl === '', JSON.stringify(r.body.reviewUrl));
 }
 
+// Calendario nativo + marca + cron
+{
+  r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Cal', clientPhone: '600777888', clientEmail: 'cal@example.com', serviceId: svcId, date, startMin: 720 }) });
+  check('reserva devuelve enlaces de calendario', r.status === 201 && r.body.calendar?.google?.includes('calendar.google.com') && r.body.calendar?.outlook?.includes('outlook') && r.body.calendar?.ics?.includes('/calendar?code='), JSON.stringify(r.body.calendar));
+  const icsRes = await fetch(BASE + `/api/public/a-${stamp}/calendar?code=${r.body.code}`);
+  const ics = await icsRes.text();
+  check('.ics Apple/Android: VTIMEZONE Madrid + VALARM 24h/2h + UID estable',
+    icsRes.status === 200 && (icsRes.headers.get('content-type')||'').includes('text/calendar') &&
+    ics.includes('TZID:Europe/Madrid') && ics.includes('TRIGGER:-P1D') && ics.includes('TRIGGER:-PT2H') &&
+    ics.includes('METHOD:REQUEST') && ics.includes('@mavia-hair') && ics.includes('DTSTART;TZID=Europe/Madrid:'), ics.slice(0,300));
+  const bad = await fetch(BASE + `/api/public/a-${stamp}/calendar?code=NOPE99`);
+  check('.ics con código falso rechazado (404)', bad.status === 404);
+  const codeCal = r.body.code;
+  r = await pub(`/api/public/a-${stamp}/manage`, { method: 'POST', body: JSON.stringify({ code: codeCal, action: 'cancel' }) });
+  check('cancelar desde gestionar devuelve estado cancelado', r.status === 200 && r.body.status === 'cancelled', JSON.stringify(r.body));
+  const ics2 = await (await fetch(BASE + `/api/public/a-${stamp}/calendar?code=${codeCal}`)).text();
+  check('.ics tras cancelar: METHOD:CANCEL mismo UID', ics2.includes('METHOD:CANCEL') && ics2.includes('STATUS:CANCELLED'));
+  r = await A('/api/settings', { method: 'PATCH', body: JSON.stringify({ themeColor: '#245445', address: 'Calle Mayor 1, Cuenca', coverUrl: 'https://example.com/foto.jpg' }) });
+  check('marca del salón guardada (color/dirección/foto)', r.status === 200 && r.body.business.themeColor === '#245445' && r.body.business.address.includes('Cuenca'), JSON.stringify(r.body.business));
+  r = await pub(`/api/public/a-${stamp}`);
+  check('página pública expone marca sin datos privados', r.status === 200 && !JSON.stringify(r.body).includes('password'));
+  const cron = await fetch(BASE + '/api/cron/notifications');
+  check('cron avisos responde (401 si hay secreto, 200 si no)', [200,401].includes(cron.status), String(cron.status));
+  const man = await (await fetch(BASE + '/manifest.webmanifest')).json();
+  check('manifest con id + standalone (iOS pantalla inicio)', man.id === '/' && man.display === 'standalone' && man.start_url === '/panel');
+  const sw = await (await fetch(BASE + '/sw.js')).text();
+  check('SW: push visible + pushsubscriptionchange + badge', sw.includes('showNotification') && sw.includes('pushsubscriptionchange') && sw.includes('setAppBadge'));
+}
+
 // Páginas HTML
 for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
   const res = await fetch(BASE + path);

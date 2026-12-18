@@ -64,6 +64,7 @@ export default function Panel(){
  async function offerAction(id:string,action:string){const r=await fetch(`/api/offers/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
   const d=await r.json();setMsg(r.ok?'Hecho.':d.error);load();}
  async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
+ async function saveBrand(){const r=await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({themeColor:biz.themeColor||'',address:biz.address||'',coverUrl:biz.coverUrl||''})});setMsg(r.ok?'Marca guardada: se usa en reservas, correos y calendario.':'No se pudo guardar la marca.');if(r.ok)load();}
  function applyTheme(t:string){setTheme(t);if(t==='sistema'){localStorage.removeItem('mh-theme');delete document.documentElement.dataset.theme;}
   else{localStorage.setItem('mh-theme',t);document.documentElement.dataset.theme=t;}}
  const fill=(text:string)=>{const a=next;const vars:any={nombre:a?.clientName||'cliente',salon:biz.name,servicio:a?svcName(a.serviceId):'tu servicio',fecha:a?a.date:today,hora:a?fmtMin(a.startMin):'',profesional:'el equipo',enlace:publicUrl,resenas:reviewUrl||publicUrl};return text.replace(/\{(\w+)\}/g,(_:any,k:string)=>vars[k]??`{${k}}`);};
@@ -170,6 +171,14 @@ export default function Panel(){
      <button className="btn small danger" onClick={()=>offerAction(o.id,'reject')}>Rechazar</button></div>;})}
    {waitlist.map((w,i)=>(<div className="listrow" key={w.id}><div style={{flex:1}}><b>{i+1}. {w.clientName}</b>
      <br/><span className="muted small">{w.status}{w.serviceId?` · ${svcName(w.serviceId)}`:''}</span></div></div>))}
+   <h2>Configuración · Tu marca (reservas, correos y calendario)</h2>
+   <div className="card">
+    <label>Color de tu salón<input type="color" value={/^#[0-9a-f]{6}$/i.test(biz.themeColor||'')?biz.themeColor:'#2451DC'} onChange={e=>setBiz({...biz,themeColor:e.target.value})} style={{height:48,padding:4}}/></label>
+    <label>Dirección (sale en la reserva, el correo y el calendario)<input value={biz.address||''} onChange={e=>setBiz({...biz,address:e.target.value})} placeholder="Calle Mayor 1, Cuenca"/></label>
+    <label>Foto de portada / logo (URL https)<input type="url" value={biz.coverUrl||''} onChange={e=>setBiz({...biz,coverUrl:e.target.value})} placeholder="https://…"/></label>
+    <p className="muted small">Los correos salen con tu nombre y color desde el dominio de MAVIA; si el cliente responde, te llega a {biz.email}.</p>
+    <button className="btn small" onClick={saveBrand}>Guardar marca</button>
+   </div>
    <h2>Configuración · Reseñas</h2>
    <div className="card">
     <label>Enlace de reseñas de tu salón (Google, etc.)

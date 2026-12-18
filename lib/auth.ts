@@ -42,4 +42,4 @@ export async function currentBusiness(): Promise<Business | null> {
   if (!bid) return null;
   return store.businessById(bid);
 }
-export const publicBusiness = (b: Business) => ({ id: b.id, name: b.name, slug: b.slug, email: b.email, openHour: b.openHour, closeHour: b.closeHour, openDays: b.openDays });
+export const publicBusiness = (b: Business) => ({ id: b.id, name: b.name, slug: b.slug, email: b.email, openHour: b.openHour, closeHour: b.closeHour, openDays: b.openDays, themeColor: b.themeColor ?? null, address: b.address ?? null, coverUrl: b.coverUrl ?? null, reviewUrl: b.reviewUrl ?? null });

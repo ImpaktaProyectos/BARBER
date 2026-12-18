@@ -1,29 +1,50 @@
 'use client';
 import { useEffect, useState } from 'react';
-
 const toKey = (s: string) => {
   const pad = '='.repeat((4 - (s.length % 4)) % 4);
   const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 };
-
-// Activar notificaciones web en ESTE dispositivo (panel del salón o cliente tras reservar).
+// Instalar PWA (pantalla de inicio) + activar notificaciones push en ESTE dispositivo.
 export default function PushOptIn({ audience, slug, code }: { audience: 'panel' | 'client'; slug?: string; code?: string }) {
   const [state, setState] = useState('cargando');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [installEvt, setInstallEvt] = useState<any>(null);
+  const [installed, setInstalled] = useState(false);
+  const ios = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
   useEffect(() => {
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone;
+    setInstalled(!!standalone);
+    const onPrompt = (e: any) => { e.preventDefault(); setInstallEvt(e); };
+    const onInstalled = () => { setInstalled(true); setInstallEvt(null); setNote('App instalada. Ahora activa las notificaciones.'); };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
     (async () => {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { setState('no-soportado'); return; }
+      if (!('serviceWorker' in navigator)) { setState('no-soportado'); return; }
       try {
-        const reg = await navigator.serviceWorker.register('/sw.js');
+        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        await navigator.serviceWorker.ready;
+        if (!('PushManager' in window) || !('Notification' in window)) { setState(ios && !standalone ? 'instalar-ios' : 'no-soportado'); return; }
         const cfg = await fetch('/api/push/config').then((r) => r.json()).catch(() => ({}));
         if (!cfg.configured) { setState('sin-vapid'); setNote(cfg.note || ''); return; }
         const existing = await reg.pushManager.getSubscription();
-        setState(existing ? 'activo' : Notification.permission === 'denied' ? 'bloqueado' : 'inactivo');
+        if (existing && Notification.permission === 'granted') {
+          // Re-registra la suscripción (renueva endpoint/claves si el navegador las rotó)
+          await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audience, slug, code, subscription: existing.toJSON() }) }).catch(() => {});
+          setState('activo');
+        } else setState(Notification.permission === 'denied' ? 'bloqueado' : 'inactivo');
       } catch { setState('error'); }
     })();
+    return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled); };
   }, []);
+  async function install() {
+    if (!installEvt) return;
+    installEvt.prompt();
+    const choice = await installEvt.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') { setInstalled(true); setInstallEvt(null); }
+  }
   async function enable() {
     setBusy(true); setNote('');
     try {
@@ -32,7 +53,8 @@ export default function PushOptIn({ audience, slug, code }: { audience: 'panel' 
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { setState('bloqueado'); return; }
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(cfg.publicKey) });
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(cfg.publicKey) });
       const r = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ audience, slug, code, subscription: sub.toJSON() }) });
       const d = await r.json();
@@ -57,26 +79,37 @@ export default function PushOptIn({ audience, slug, code }: { audience: 'panel' 
       setNote(d.note || (d.ok ? 'Prueba enviada.' : 'La prueba no salió.'));
     } catch { setNote('La prueba no salió.'); } finally { setBusy(false); }
   }
-  const ios = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone);
   return (
     <div className="card" style={{ marginTop: 10 }}>
-      <b>Notificaciones web {audience === 'panel' ? 'en este dispositivo' : 'de tu cita'}</b>
+      <b>{audience === 'panel' ? 'App en tu pantalla de inicio + avisos' : 'Avisos de tu cita en este móvil'}</b>
       <p className="muted small">
         {audience === 'panel'
-          ? 'Avisos de nuevas reservas y recordatorios sin WhatsApp, directo a este móvil u ordenador.'
-          : 'Confirmación y recordatorios de tu cita directo a este móvil, sin WhatsApp.'}
+          ? 'Instálala como una app (sin tienda) y recibe nuevas reservas y recordatorios automáticos, sin WhatsApp.'
+          : 'Instálala en tu pantalla de inicio y te avisamos solos: confirmación y recordatorios 24 h y 2 h antes.'}
       </p>
-      {ios && !standalone && <p className="small">En iPhone/iPad: toca <b>Compartir → Añadir a pantalla de inicio</b>, abre MAVIA HAIR desde el icono y activa aquí las notificaciones. Sin instalarla, iOS no permite avisos web.</p>}
-      {state === 'no-soportado' && <p className="muted small">Este navegador no admite notificaciones web. En iPhone hace falta añadir la web a la pantalla de inicio (iOS 16.4 o superior).</p>}
-      {state === 'sin-vapid' && <p className="muted small">Sin activar en el servidor todavía: faltan las claves VAPID. En cuanto estén, este botón las enciende.</p>}
-      {state === 'bloqueado' && <p className="muted small">Las notificaciones están bloqueadas para esta web en tu navegador. Actívalas en los ajustes del sitio y vuelve.</p>}
-      {state === 'activo' && <p className="small">Activadas en este dispositivo.</p>}
-      <div className="row" style={{ marginTop: 8 }}>
-        {state !== 'activo' && state !== 'no-soportado' && (
-          <button type="button" className="btn small" disabled={busy || state === 'cargando'} onClick={enable}>Activar notificaciones</button>)}
+      {installed && <p className="small">✓ App instalada en este dispositivo.</p>}
+      {!installed && ios && (
+        <ol className="small" style={{ margin: '8px 0', paddingLeft: 20 }}>
+          <li>Toca <b>Compartir</b> (el cuadrado con la flecha, abajo en Safari).</li>
+          <li>Elige <b>Añadir a pantalla de inicio</b> y confirma con <b>Añadir</b>.</li>
+          <li>Abre <b>MAVIA HAIR</b> desde el icono nuevo y toca «Activar notificaciones» aquí.</li>
+        </ol>)}
+      {!installed && ios && <p className="muted small">En iPhone/iPad los avisos web solo funcionan desde la app instalada (iOS 16.4 o superior) y con tu permiso. Sin instalarla no pueden llegar.</p>}
+      {!installed && !ios && installEvt && (
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" className="btn small" onClick={install}>Instalar app en este dispositivo</button>
+        </div>)}
+      {!installed && !ios && !installEvt && state !== 'activo' && (
+        <p className="muted small">Para instalarla: menú del navegador (⋮) → «Instalar aplicación» o «Añadir a pantalla de inicio». En Android también puedes activar los avisos sin instalar.</p>)}
+      {state === 'no-soportado' && <p className="muted small">Este navegador no admite notificaciones web.</p>}
+      {state === 'sin-vapid' && <p className="muted small">Sin activar en el servidor todavía: faltan las claves VAPID.</p>}
+      {state === 'bloqueado' && <p className="muted small">Notificaciones bloqueadas para esta web. Actívalas en Ajustes del teléfono → Notificaciones → MAVIA HAIR (o en los ajustes del sitio) y vuelve.</p>}
+      {state === 'activo' && <p className="small">✓ Notificaciones activadas en este dispositivo.</p>}
+      <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+        {(state === 'inactivo' || state === 'error') && (
+          <button type="button" className="btn small" disabled={busy} onClick={enable}>Activar notificaciones</button>)}
         {state === 'activo' && <button type="button" className="btn small secondary" disabled={busy} onClick={disable}>Desactivar</button>}
-        {audience === 'panel' && <button type="button" className="btn small secondary" disabled={busy} onClick={test}>Enviar prueba a este dispositivo</button>}
+        {audience === 'panel' && state === 'activo' && <button type="button" className="btn small secondary" disabled={busy} onClick={test}>Enviar prueba a este dispositivo</button>}
       </div>
       {note && <p className="muted small" role="status">{note}</p>}
     </div>

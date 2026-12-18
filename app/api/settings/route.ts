@@ -9,6 +9,11 @@ export async function PATCH(req: Request) {
   const closeHour = Math.min(24, Math.max(openHour + 1, Number(d.closeHour ?? b.closeHour)));
   const openDays = Array.isArray(d.openDays) ? d.openDays.filter((x: any) => Number.isInteger(x) && x >= 0 && x <= 6) : b.openDays;
   await store.updateHours(b.id, openHour, closeHour, openDays);
+  const brand: any = {};
+  if (typeof d.themeColor === 'string') brand.themeColor = /^#[0-9a-f]{6}$/i.test(d.themeColor) ? d.themeColor : null;
+  if (typeof d.address === 'string') brand.address = d.address.trim().slice(0, 200) || null;
+  if (typeof d.coverUrl === 'string') brand.coverUrl = /^https:\/\//.test(d.coverUrl.trim()) ? d.coverUrl.trim().slice(0, 500) : null;
+  if (Object.keys(brand).length) await store.updateBranding(b.id, brand);
   const updated = await store.businessById(b.id);
   return json({ business: updated ? publicBusiness(updated) : null });
 }

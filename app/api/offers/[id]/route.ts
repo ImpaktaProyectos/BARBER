@@ -35,6 +35,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   });
   await store.setOfferStatus(b.id, offer.id, 'accepted');
   await store.setWaitlistStatus(b.id, entry.id, 'booked');
-  const email = await sendBookingConfirmation({ to: entry.clientEmail, clientName: entry.clientName, business: b.name, service: service.name, date: offer.date, time: fmtMin(offer.startMin), code: appt.code });
+  const email = await sendBookingConfirmation({ to: entry.clientEmail, clientName: entry.clientName, brand: b, service: service.name, date: offer.date, time: fmtMin(offer.startMin), startMin: offer.startMin, endMin, code: appt.code, appointmentId: appt.id, origin: new URL(req.url).origin });
   return json({ ok: true, appointment: appt, emailStatus: email.status });
 }

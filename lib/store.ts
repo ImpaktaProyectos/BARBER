@@ -223,6 +223,14 @@ export const store = {
     return (await readDb()).waQueue.filter((q) => q.businessId === businessId).sort((a,b)=>b.sendAt.localeCompare(a.sendAt)).slice(0,50);
   },
 
+  async updateBranding(id: string, patch: { themeColor?: string|null; address?: string|null; coverUrl?: string|null }) {
+    if (storageMode() === 'postgres') { const p = await db();
+      await p.query('UPDATE businesses SET theme_color=COALESCE($2,theme_color),address=COALESCE($3,address),cover_url=COALESCE($4,cover_url) WHERE id=$1',
+        [id, patch.themeColor ?? null, patch.address ?? null, patch.coverUrl ?? null]); }
+    else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id);
+      if (b) { if (patch.themeColor !== undefined) b.themeColor = patch.themeColor; if (patch.address !== undefined) b.address = patch.address; if (patch.coverUrl !== undefined) b.coverUrl = patch.coverUrl; }
+      await writeDb(d); }
+  },
   async updateReviewUrl(id: string, reviewUrl: string | null) {
     if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET review_url=$2 WHERE id=$1', [id, reviewUrl]); }
     else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) b.reviewUrl = reviewUrl; await writeDb(d); }

@@ -60,6 +60,13 @@ export default function PublicPage({params}:{params:{slug:string}}){
   <p>{done.service} en {done.business}<br/>{done.date} a las {done.time}</p>
   {done.emailStatus==='sent'&&<p className="small">Te hemos enviado la confirmación por correo.</p>}
   <p className="small muted">Tu código privado (guárdalo):</p><p className="code">{done.code}</p>
+  {done.calendar&&<div style={{marginTop:14}}><b>Añadir a mi calendario</b>
+   <p className="small muted">Un toque y queda guardada con recordatorios 24 h y 2 h antes.</p>
+   <div className="row" style={{flexWrap:'wrap'}}>
+    <a className="btn small pub-btn" href={done.calendar.ics}>iPhone / Android</a>
+    <a className="btn small secondary" href={done.calendar.google} target="_blank" rel="noreferrer">Google Calendar</a>
+    <a className="btn small secondary" href={done.calendar.outlook} target="_blank" rel="noreferrer">Outlook</a>
+   </div></div>}
   <PushOptIn audience="client" slug={params.slug} code={done.code}/></div></main>);
  return(<main className="pub" style={style}>
   {step===1&&<>
@@ -83,6 +90,10 @@ export default function PublicPage({params}:{params:{slug:string}}){
     <input value={code} onChange={e=>setCode(e.target.value)} placeholder="ABC123"/></label>
     <button type="button" className="btn full pub-btn" onClick={()=>manage()}>Ver mi cita</button>
     {managed&&<div style={{marginTop:12}}><p><b>{managed.service}</b><br/>{managed.date} · {managed.time} · {managed.status==='cancelled'?'Cancelada':'Confirmada'}</p>
+     {managed.status!=='cancelled'&&managed.calendar&&<div className="row" style={{flexWrap:'wrap',margin:'10px 0'}}>
+       <a className="btn small pub-btn" href={managed.calendar.ics}>Añadir a mi calendario</a>
+       <a className="btn small secondary" href={managed.calendar.google} target="_blank" rel="noreferrer">Google</a>
+       <a className="btn small secondary" href={managed.calendar.outlook} target="_blank" rel="noreferrer">Outlook</a></div>}
      {managed.status!=='cancelled'&&<button type="button" className="btn full secondary" onClick={()=>manage('cancel')}>Cancelar cita</button>}</div>}
    </div>}
    {svc&&<div className="pub-summary"><div className="pub-sum-row"><span><b>{svc.name}</b><small>{svc.durationMin} min</small></span><b>{eur(price)}</b></div>

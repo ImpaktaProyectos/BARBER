@@ -1,7 +1,7 @@
 import { json, err, fmtMin } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 import { currentBusiness } from '@/lib/auth';
-import { sendWaitlistOffer } from '@/lib/email';
+import { sendWaitlistOffer, sendBookingConfirmation } from '@/lib/email';
 export const dynamic = 'force-dynamic';
 const STATUSES = ['booked', 'done', 'cancelled'];
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -12,6 +12,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!appt) return err('Cita no encontrada.', 404);
   await store.setAppointmentStatus(b.id, params.id, status);
   if (status === 'cancelled') await store.cancelPushForAppointment(params.id).catch(() => {});
+  let cancelEmailStatus: string | null = null;
+  if (status === 'cancelled' && appt.status !== 'cancelled' && appt.clientEmail) {
+    const svc = await store.getService(b.id, appt.serviceId);
+    cancelEmailStatus = (await sendBookingConfirmation({ to: appt.clientEmail, clientName: appt.clientName, brand: b, service: svc?.name || 'Cita', date: appt.date, time: fmtMin(appt.startMin), startMin: appt.startMin, endMin: appt.endMin, code: appt.code, appointmentId: appt.id, origin: new URL(req.url).origin, cancelled: true })).status;
+  }
 
   // Al cancelar: ofrecer el hueco al primero compatible de la lista de espera.
   let offer = null;
@@ -32,9 +37,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       (offer as any).clientPhone = first.clientPhone;
       (offer as any).time = fmtMin(appt.startMin);
       (offer as any).whatsapp = 'pendiente/asistido: aún sin conexión GHL, avisa desde el panel';
-      const email = await sendWaitlistOffer({ to: first.clientEmail, clientName: first.clientName, business: b.name, date: appt.date, time: fmtMin(appt.startMin), expiresAt: offer.expiresAt });
+      const email = await sendWaitlistOffer({ to: first.clientEmail, clientName: first.clientName, brand: b, date: appt.date, time: fmtMin(appt.startMin), expiresAt: offer.expiresAt, origin: new URL(req.url).origin });
       (offer as any).emailStatus = email.status;
     }
   }
-  return json({ ok: true, status, offer });
+  return json({ ok: true, status, offer, cancelEmailStatus });
 }

@@ -4,6 +4,7 @@ import { currentBusiness } from '@/lib/auth';
 import { NOTIF_DEFAULTS } from '@/lib/notifications';
 import { whatsappPublicStatus } from '@/lib/whatsapp';
 import { pushPublicStatus, processPushQueue } from '@/lib/push';
+import { processQueuesSoon } from '@/lib/queues';
 export const dynamic = 'force-dynamic';
 const merged = (b: any) => NOTIF_DEFAULTS.map((t) => ({
   ...t,
@@ -21,6 +22,7 @@ function validReviewUrl(v: any): string | null | undefined {
   } catch { return undefined; }
 }
 export async function GET() {
+  processQueuesSoon(); // recordatorios puntuales también con tráfico normal
   const b = await currentBusiness(); if (!b) return err('Sin sesión.', 401);
   await processPushQueue().catch(() => null); // oportunista: si el dueño abre el panel, sale lo vencido
   const subs = await store.listPushSubs(b.id);
