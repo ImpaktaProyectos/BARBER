@@ -7,7 +7,7 @@ import crypto from 'crypto';
 // - Archivo JSON local si no existe        -> solo desarrollo/prueba.
 //   En Vercel sin DATABASE_URL el filesystem es efímero: los datos se pierden.
 
-export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null };
+export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null; notifications?: any; ownerPhone?: string|null };
 export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean; photoUrl?: string|null };
 export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; clientEmail?: string | null; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
 export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; clientEmail?: string | null; preferredDate: string | null; status: string; createdAt: string };
@@ -38,6 +38,8 @@ async function db() {
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS address TEXT;
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS cover_url TEXT;
         ALTER TABLE services ADD COLUMN IF NOT EXISTS photo_url TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS notifications TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS owner_phone TEXT;
         CREATE INDEX IF NOT EXISTS idx_appt_biz_date ON appointments(business_id, date);
       `);
     })();
@@ -45,7 +47,7 @@ async function db() {
   await schemaReady;
   return pool;
 }
-const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null });
+const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null, notifications: r.notifications ? JSON.parse(r.notifications) : null, ownerPhone: r.owner_phone ?? null });
 const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active, photoUrl: r.photo_url ?? null });
 const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
 const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
@@ -107,6 +109,10 @@ export const store = {
   async updateHours(id: string, openHour: number, closeHour: number, openDays: number[]) {
     if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET open_hour=$2,close_hour=$3,open_days=$4 WHERE id=$1', [id, openHour, closeHour, JSON.stringify(openDays)]); }
     else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) { b.openHour = openHour; b.closeHour = closeHour; b.openDays = openDays; } await writeDb(d); }
+  },
+  async updateNotifications(id: string, notifications: any, ownerPhone: string | null) {
+    if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET notifications=$2,owner_phone=$3 WHERE id=$1', [id, JSON.stringify(notifications), ownerPhone]); }
+    else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) { b.notifications = notifications; b.ownerPhone = ownerPhone; } await writeDb(d); }
   },
   async createService(s: Service) {
     if (storageMode() === 'postgres') { const p = await db(); await p.query('INSERT INTO services(id,business_id,name,price_cents,duration_min,featured,offer_price_cents,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [s.id, s.businessId, s.name, s.priceCents, s.durationMin, s.featured, s.offerPriceCents, s.active]); }

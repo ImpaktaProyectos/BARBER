@@ -16,12 +16,12 @@ export default function Panel(){
  const [editId,setEditId]=useState<string|null>(null);const [now,setNow]=useState(new Date());
  const [nextOpen,setNextOpen]=useState(false);const [sheet,setSheet]=useState('');
  const [form,setForm]=useState<any>({clientName:'',clientPhone:'',serviceId:'',date:localToday(),time:'10:00',durationMin:30,label:''});
- const [theme,setTheme]=useState('sistema');const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
+ const [theme,setTheme]=useState('sistema');const [notifs,setNotifs]=useState<any[]>([]);const [ownerPhone,setOwnerPhone]=useState('');const [openNotif,setOpenNotif]=useState('');const [notifPhone,setNotifPhone]=useState('');const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),30000);setTheme(localStorage.getItem('mh-theme')||'sistema');return()=>clearInterval(t);},[]);
  const load=useCallback(async()=>{const me=await fetch('/api/auth/me');if(!me.ok){location.href='/login';return;}
   setBiz((await me.json()).business);
   const [a,w]=await Promise.all([fetch('/api/appointments').then(r=>r.json()),fetch('/api/waitlist').then(r=>r.json())]);
-  setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
+  fetch('/api/notifications').then(r=>r.json()).then(n=>{setNotifs(n.templates||[]);setOwnerPhone(n.ownerPhone||'');}).catch(()=>{});setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
  useEffect(()=>{load();},[load]);
  if(!biz)return <main className="wrap"><p className="muted">Cargando tu panel…</p></main>;
  const svc=(id:string)=>services.find(s=>s.id===id);const svcName=(id:string)=>id?svc(id)?.name||'Servicio':'Bloqueo';
@@ -65,6 +65,10 @@ export default function Panel(){
  async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
  function applyTheme(t:string){setTheme(t);if(t==='sistema'){localStorage.removeItem('mh-theme');delete document.documentElement.dataset.theme;}
   else{localStorage.setItem('mh-theme',t);document.documentElement.dataset.theme=t;}}
+ const fill=(text:string)=>{const a=next;const vars:any={nombre:a?.clientName||'cliente',salon:biz.name,servicio:a?svcName(a.serviceId):'tu servicio',fecha:a?a.date:today,hora:a?fmtMin(a.startMin):'',profesional:'el equipo',enlace:publicUrl};return text.replace(/\{(\w+)\}/g,(_:any,k:string)=>vars[k]??`{${k}}`);};
+ const saveNotifs=async(list:any[],phone:string)=>{const templates:any={};list.forEach(t=>templates[t.key]={text:t.text,enabled:t.enabled});
+  const r=await fetch('/api/notifications',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({templates,ownerPhone:phone})});
+  if(r.ok){const d=await r.json();setNotifs(d.templates||list);setMsg('Avisos guardados.');}else setMsg('No se pudieron guardar los avisos.');};
  const Row=({a}:any)=>(<div className="listrow"><div style={{flex:1}}><b className="nexttime">{fmtMin(a.startMin)}</b> · {a.clientName}
    <br/><span className="muted small">{svcName(a.serviceId)} · {a.endMin-a.startMin} min</span></div>
    <span className={`pill ${a.status}`}>{STATUS[a.status]}</span>
@@ -165,6 +169,25 @@ export default function Panel(){
      <button className="btn small danger" onClick={()=>offerAction(o.id,'reject')}>Rechazar</button></div>;})}
    {waitlist.map((w,i)=>(<div className="listrow" key={w.id}><div style={{flex:1}}><b>{i+1}. {w.clientName}</b>
      <br/><span className="muted small">{w.status}{w.serviceId?` · ${svcName(w.serviceId)}`:''}</span></div></div>))}
+   <h2>Avisos y notificaciones</h2>
+   <p className="muted small">Mensajes predeterminados editables por salón. Variables: {'{nombre} {salon} {servicio} {fecha} {hora} {profesional} {enlace}'}. Hoy se envían en un toque por WhatsApp con el mensaje ya escrito; el envío automático vía GoHighLevel / WhatsApp API está <b>sin conectar</b>.</p>
+   <label>Tu WhatsApp (avisos al dueño)<input type="tel" value={ownerPhone} onChange={e=>setOwnerPhone(e.target.value)} placeholder="600 000 000"/></label>
+   {notifs.map(t=>{const phone=t.audience==='dueno'?ownerPhone:(notifPhone||next?.clientPhone||'');const text=fill(t.text);return(
+    <div className="card" key={t.key} style={{marginTop:10}}>
+     <button className="listrow" style={{width:'100%'}} aria-expanded={openNotif===t.key} onClick={()=>setOpenNotif(openNotif===t.key?'':t.key)}>
+      <span style={{flex:1}}><b>{t.label}</b><br/><span className="muted small">{t.when} · {t.enabled?'Activo':'Desactivado'}</span></span><span>{openNotif===t.key?'▴':'▾'}</span></button>
+     {openNotif===t.key&&<div>
+      <label>Mensaje<textarea rows={4} value={t.text} onChange={e=>setNotifs(notifs.map(x=>x.key===t.key?{...x,text:e.target.value}:x))}/></label>
+      <p className="muted small">Vista previa: {text}</p>
+      <label className="small"><input type="checkbox" style={{width:'auto'}} checked={t.enabled} onChange={e=>setNotifs(notifs.map(x=>x.key===t.key?{...x,enabled:e.target.checked}:x))}/> Aviso activo</label>
+      {t.audience==='cliente'&&<label>WhatsApp del cliente<input type="tel" value={notifPhone||next?.clientPhone||''} onChange={e=>setNotifPhone(e.target.value)} placeholder="600 000 000"/></label>}
+      <div className="row" style={{marginTop:10}}>
+       <a className="btn small" target="_blank" rel="noreferrer" href={phone?`https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`:'#'} aria-disabled={!phone}>Enviar por WhatsApp</a>
+       <button className="btn small secondary" onClick={()=>{navigator.clipboard?.writeText(text);setMsg('Mensaje copiado.');}}>Copiar</button>
+       <button className="btn small secondary" onClick={()=>saveNotifs(notifs,ownerPhone)}>Guardar avisos</button>
+      </div>{!phone&&<p className="muted small">Pon un teléfono para poder enviarlo en un toque.</p>}
+     </div>}
+    </div>);})}
    <h2>Gestión · Horario</h2>
    <form className="card" onSubmit={saveHours}><div className="row">
     <label>Abre<input type="number" min="0" max="23" value={biz.openHour} onChange={e=>setBiz({...biz,openHour:Number(e.target.value)})}/></label>
