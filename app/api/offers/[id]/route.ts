@@ -2,6 +2,8 @@ import { json, err } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 import { currentBusiness } from '@/lib/auth';
 import crypto from 'crypto';
+import { sendBookingConfirmation } from '@/lib/email';
+import { fmtMin } from '@/lib/helpers';
 export const dynamic = 'force-dynamic';
 // action: 'accept' crea la cita para el cliente de la lista de espera si el hueco sigue libre.
 // action: 'reject' devuelve al cliente a la cola.
@@ -27,11 +29,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const endMin = offer.startMin + service.durationMin;
   if (await store.hasOverlap(b.id, offer.date, offer.startMin, endMin)) return err('El hueco ya está ocupado.', 409);
   const appt = await store.createAppointment({
-    id: uid(), businessId: b.id, serviceId: service.id, clientName: entry.clientName, clientPhone: entry.clientPhone,
+    id: uid(), businessId: b.id, serviceId: service.id, clientName: entry.clientName, clientPhone: entry.clientPhone, clientEmail: entry.clientEmail ?? null,
     date: offer.date, startMin: offer.startMin, endMin, status: 'booked',
     code: crypto.randomBytes(3).toString('hex').toUpperCase(), createdAt: new Date().toISOString(),
   });
   await store.setOfferStatus(b.id, offer.id, 'accepted');
   await store.setWaitlistStatus(b.id, entry.id, 'booked');
-  return json({ ok: true, appointment: appt });
+  const email = await sendBookingConfirmation({ to: entry.clientEmail, clientName: entry.clientName, business: b.name, service: service.name, date: offer.date, time: fmtMin(offer.startMin), code: appt.code });
+  return json({ ok: true, appointment: appt, emailStatus: email.status });
 }

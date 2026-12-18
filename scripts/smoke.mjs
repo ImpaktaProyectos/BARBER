@@ -21,7 +21,7 @@ const A = jar(), B = jar(), pub = jar();
 console.log(`BASE=${BASE} fecha=${date} sufijo=${stamp}`);
 
 let r = await pub('/api/health');
-check('health ok + storage declarado', r.status === 200 && ['postgres', 'blob', 'file'].includes(r.body.storage), JSON.stringify(r.body));
+check('health ok + storage declarado', r.status === 200 && ['postgres', 'blob', 'file'].includes(r.body.storage) && typeof r.body.emailConfigured === 'boolean', JSON.stringify(r.body));
 console.log(`  storage=${r.body.storage} persistent=${r.body.persistent}`);
 
 r = await A('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: `Barbería A ${stamp}`, slug: `a-${stamp}`, email: `a-${stamp}@test.es`, password: 'password123' }) });
@@ -45,14 +45,15 @@ check('página pública A lista servicios', r.status === 200 && r.body.services.
 r = await pub(`/api/public/a-${stamp}/slots?date=${date}&serviceId=${svcId}`);
 check('huecos reales L 10-20 (primer hueco 10:00)', r.status === 200 && r.body.slots[0]?.time === '10:00' && r.body.slots.length > 10, JSON.stringify(r.body.slots?.slice(0, 3)));
 
-r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Uno', clientPhone: '600111222', serviceId: svcId, date, startMin: 600 }) });
+r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Uno', clientPhone: '600111222', clientEmail: 'cliente-uno@example.com', serviceId: svcId, date, startMin: 600 }) });
 check('reserva pública sin cuenta + código privado', r.status === 201 && !!r.body.code, JSON.stringify(r.body));
+check('confirmación correo con estado real (sin clave: skipped_no_key)', ['sent','skipped_no_key','skipped_no_from','error'].includes(r.body.emailStatus), JSON.stringify(r.body));
 r = await pub(`/api/public/a-${stamp}/book`, { method: 'POST', body: JSON.stringify({ clientName: 'Cliente Dos', clientPhone: '600333444', serviceId: svcId, date, startMin: 600 }) });
 check('hueco ocupado rechazado (409)', r.status === 409, JSON.stringify(r.body));
 r = await pub(`/api/public/a-${stamp}/slots?date=${date}&serviceId=${svcId}`);
 check('hueco ocupado ya no aparece en slots', !r.body.slots.some((s) => s.startMin === 600));
 
-r = await pub(`/api/public/a-${stamp}/waitlist`, { method: 'POST', body: JSON.stringify({ clientName: 'Espera Uno', clientPhone: '600555666', serviceId: svcId, preferredDate: date }) });
+r = await pub(`/api/public/a-${stamp}/waitlist`, { method: 'POST', body: JSON.stringify({ clientName: 'Espera Uno', clientPhone: '600555666', clientEmail: 'espera-uno@example.com', serviceId: svcId, preferredDate: date }) });
 check('alta en lista de espera (posición 1)', r.status === 201 && r.body.position === 1, JSON.stringify(r.body));
 
 // Aislamiento
@@ -74,12 +75,13 @@ check('aislamiento: B no puede cancelar cita de A (404)', r.status === 404);
 // Cancelar -> oferta al primero de la espera
 r = await A(`/api/appointments/${appt.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }) });
 check('cancelar genera oferta al primero de la espera', r.status === 200 && r.body.offer?.clientName === 'Espera Uno' && !!r.body.offer.expiresAt, JSON.stringify(r.body));
+check('aviso hueco por correo con estado real', ['sent','skipped_no_key','skipped_no_from','error'].includes(r.body.offer?.emailStatus), JSON.stringify(r.body.offer));
 const offerId = r.body.offer.id;
 r = await A('/api/waitlist');
 check('oferta registrada y cliente en estado offered', r.body.offers.some((o) => o.id === offerId && o.status === 'pending') && r.body.waitlist[0].status === 'offered');
 
 r = await A(`/api/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify({ action: 'accept' }) });
-check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clientName === 'Espera Uno' && r.body.appointment.startMin === 600, JSON.stringify(r.body));
+check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clientName === 'Espera Uno' && r.body.appointment.startMin === 600 && r.body.appointment.clientEmail === 'espera-uno@example.com', JSON.stringify(r.body));
 
 // Páginas HTML
 for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {

@@ -12,8 +12,10 @@ Stack: Next.js 14 (App Router) + TypeScript. Sin dependencias de UI.
   login/logout con cookie httpOnly firmada con `AUTH_SECRET`.
 - Aislamiento por negocio: el servidor filtra siempre por el `business_id`
   de la sesión; un negocio no ve ni toca datos de otro.
-- Panel: Hoy (citas de hoy + contadores hoy/semana/mes), Agenda por día
-  (estados llegó / terminó / cancelar), Servicios (crear/editar, precio,
+- Panel: Hoy con tarjeta de siguiente cliente según la hora (nombre, hora y
+  cuánto falta, servicio/precio, teléfono `tel:`, WhatsApp `wa.me`, sin aviso
+  de retraso ni «ha llegado») + contadores hoy/semana/mes, Agenda por día
+  (estados terminó / cancelar), Servicios (crear/editar, precio,
   duración, destacar, precio de oferta, ocultar), Lista de espera (cola por
   orden de llegada + ofertas), Horario editable (apertura/cierre/días) y
   enlace público con botón de copiar.
@@ -85,7 +87,12 @@ entre negocios, oferta automática al cancelar y aceptación de la oferta.
   asistido (botón `wa.me` con mensaje prellenado desde el panel). Al
   conectar GHL, la oferta puede enviarse sola y el cliente aceptaría por
   WhatsApp; la oferta y su caducidad ya quedan registradas en BD.
-- **Recordatorios** de cita y confirmación automática al cliente.
+- **Correos con Resend** (`lib/email.ts`): confirmación de reserva y aviso de
+  hueco a la lista de espera si el cliente deja su correo (campo opcional en
+  reserva y lista de espera). Requiere `RESEND_API_KEY` y `EMAIL_FROM`
+  (remitente verificado) en el entorno; sin clave no se envía nada y la API
+  devuelve el estado real (`skipped_no_key`), nunca un envío simulado.
+  `GET /api/health` expone `emailConfigured`. Pendiente: recordatorios.
 - **Dominio propio** y, si se vende, cobro online / planes.
 - Varios barberos por negocio (hoy: una agenda por negocio).
 - Zona horaria: los huecos usan la hora del servidor; fijar Europe/Madrid

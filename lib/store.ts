@@ -9,8 +9,8 @@ import crypto from 'crypto';
 
 export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string };
 export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean };
-export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
-export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; preferredDate: string | null; status: string; createdAt: string };
+export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; clientEmail?: string | null; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
+export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; clientEmail?: string | null; preferredDate: string | null; status: string; createdAt: string };
 export type Offer = { id: string; businessId: string; waitlistId: string; date: string; startMin: number; expiresAt: string; status: string; createdAt: string };
 
 export const uid = () => crypto.randomUUID();
@@ -32,6 +32,8 @@ async function db() {
         CREATE TABLE IF NOT EXISTS appointments (id TEXT PRIMARY KEY, business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE, service_id TEXT NOT NULL, client_name TEXT NOT NULL, client_phone TEXT NOT NULL, date TEXT NOT NULL, start_min INT NOT NULL, end_min INT NOT NULL, status TEXT NOT NULL DEFAULT 'booked', code TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
         CREATE TABLE IF NOT EXISTS waitlist (id TEXT PRIMARY KEY, business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE, service_id TEXT, client_name TEXT NOT NULL, client_phone TEXT NOT NULL, preferred_date TEXT, status TEXT NOT NULL DEFAULT 'waiting', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
         CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE, waitlist_id TEXT NOT NULL, date TEXT NOT NULL, start_min INT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+        ALTER TABLE appointments ADD COLUMN IF NOT EXISTS client_email TEXT;
+        ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS client_email TEXT;
         CREATE INDEX IF NOT EXISTS idx_appt_biz_date ON appointments(business_id, date);
       `);
     })();
@@ -41,8 +43,8 @@ async function db() {
 }
 const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at) });
 const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active });
-const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
-const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
+const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
+const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
 const oRow = (r: any): Offer => ({ id: r.id, businessId: r.business_id, waitlistId: r.waitlist_id, date: r.date, startMin: r.start_min, expiresAt: new Date(r.expires_at).toISOString(), status: r.status, createdAt: String(r.created_at) });
 
 /* ---------------- Archivo JSON (dev) ---------------- */
@@ -138,7 +140,7 @@ export const store = {
     return day.some((a) => a.status !== 'cancelled' && startMin < a.endMin && endMin > a.startMin);
   },
   async createAppointment(a: Appointment) {
-    if (storageMode() === 'postgres') { const p = await db(); await p.query('INSERT INTO appointments(id,business_id,service_id,client_name,client_phone,date,start_min,end_min,status,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [a.id, a.businessId, a.serviceId, a.clientName, a.clientPhone, a.date, a.startMin, a.endMin, a.status, a.code]); }
+    if (storageMode() === 'postgres') { const p = await db(); await p.query('INSERT INTO appointments(id,business_id,service_id,client_name,client_phone,client_email,date,start_min,end_min,status,code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [a.id, a.businessId, a.serviceId, a.clientName, a.clientPhone, a.clientEmail ?? null, a.date, a.startMin, a.endMin, a.status, a.code]); }
     else { const d = await readDb(); d.appointments.push(a); await writeDb(d); }
     return a;
   },
@@ -147,7 +149,7 @@ export const store = {
     else { const d = await readDb(); const a = d.appointments.find((x) => x.id === id && x.businessId === businessId); if (a) a.status = status; await writeDb(d); }
   },
   async addWaitlist(w: WaitlistEntry) {
-    if (storageMode() === 'postgres') { const p = await db(); await p.query('INSERT INTO waitlist(id,business_id,service_id,client_name,client_phone,preferred_date,status) VALUES($1,$2,$3,$4,$5,$6,$7)', [w.id, w.businessId, w.serviceId, w.clientName, w.clientPhone, w.preferredDate, w.status]); }
+    if (storageMode() === 'postgres') { const p = await db(); await p.query('INSERT INTO waitlist(id,business_id,service_id,client_name,client_phone,client_email,preferred_date,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [w.id, w.businessId, w.serviceId, w.clientName, w.clientPhone, w.clientEmail ?? null, w.preferredDate, w.status]); }
     else { const d = await readDb(); d.waitlist.push(w); await writeDb(d); }
     return w;
   },

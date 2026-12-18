@@ -1,8 +1,9 @@
 import { json, err, fmtMin } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 import { currentBusiness } from '@/lib/auth';
+import { sendWaitlistOffer } from '@/lib/email';
 export const dynamic = 'force-dynamic';
-const STATUSES = ['booked', 'arrived', 'done', 'cancelled'];
+const STATUSES = ['booked', 'done', 'cancelled'];
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const b = await currentBusiness(); if (!b) return err('Sin sesión.', 401);
   const { status } = await req.json().catch(() => ({}));
@@ -30,6 +31,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       (offer as any).clientPhone = first.clientPhone;
       (offer as any).time = fmtMin(appt.startMin);
       (offer as any).whatsapp = 'pendiente/asistido: aún sin conexión GHL, avisa desde el panel';
+      const email = await sendWaitlistOffer({ to: first.clientEmail, clientName: first.clientName, business: b.name, date: appt.date, time: fmtMin(appt.startMin), expiresAt: offer.expiresAt });
+      (offer as any).emailStatus = email.status;
     }
   }
   return json({ ok: true, status, offer });

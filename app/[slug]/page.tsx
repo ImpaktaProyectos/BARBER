@@ -10,7 +10,7 @@ export default function PublicPage({ params }: { params: { slug: string } }) {
   const [date, setDate] = useState(today());
   const [slots, setSlots] = useState<any[]>([]);
   const [startMin, setStartMin] = useState<number | null>(null);
-  const [name, setName] = useState(''); const [phone, setPhone] = useState('');
+  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [email, setEmail] = useState('');
   const [error, setError] = useState(''); const [done, setDone] = useState<any>(null);
   const [waitDone, setWaitDone] = useState<any>(null);
 
@@ -32,14 +32,14 @@ export default function PublicPage({ params }: { params: { slug: string } }) {
   async function book(e: any) {
     e.preventDefault(); setError('');
     if (startMin === null) { setError('Elige una hora.'); return; }
-    const r = await fetch(`/api/public/${params.slug}/book`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientName: name, clientPhone: phone, serviceId, date, startMin }) });
+    const r = await fetch(`/api/public/${params.slug}/book`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientName: name, clientPhone: phone, clientEmail: email || undefined, serviceId, date, startMin }) });
     const d = await r.json();
     if (r.ok) setDone(d); else setError(d.error || 'No se pudo reservar.');
   }
   async function joinWaitlist() {
     setError('');
     if (!name.trim() || !phone.trim()) { setError('Escribe tu nombre y teléfono para apuntarte.'); return; }
-    const r = await fetch(`/api/public/${params.slug}/waitlist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientName: name, clientPhone: phone, serviceId, preferredDate: date }) });
+    const r = await fetch(`/api/public/${params.slug}/waitlist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientName: name, clientPhone: phone, clientEmail: email || undefined, serviceId, preferredDate: date }) });
     const d = await r.json();
     if (r.ok) setWaitDone(d); else setError(d.error || 'No se pudo apuntar.');
   }
@@ -50,6 +50,7 @@ export default function PublicPage({ params }: { params: { slug: string } }) {
     <main className="wrap"><div className="logo">MAVIA HAIR</div>
       <div className="card success"><h2>Reserva confirmada</h2>
         <p>{done.service} en {done.business}<br />{done.date} a las {done.time}</p>
+        {done.emailStatus === 'sent' && <p className="small">Te hemos enviado la confirmación por correo.</p>}
         <p className="small muted">Tu código privado (guárdalo):</p><p className="code">{done.code}</p>
       </div></main>
   );
@@ -84,6 +85,7 @@ export default function PublicPage({ params }: { params: { slug: string } }) {
       <form className="card" onSubmit={book}>
         <label>Nombre<input required value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label>Teléfono<input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="600 123 456" /></label>
+        <label>Correo (opcional, para confirmarte la cita)<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@correo.es" /></label>
         <button className="btn full" disabled={slots.length === 0}>Reservar</button>
         <button type="button" className="btn full secondary" style={{ marginTop: 10 }} onClick={joinWaitlist}>Apuntarme a la lista de espera</button>
       </form>

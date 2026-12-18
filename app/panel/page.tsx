@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const eur = (c: number) => (c / 100).toFixed(2).replace('.', ',') + ' €';
 const today = () => new Date().toISOString().slice(0, 10);
-const STATUS: any = { booked: 'Reservada', arrived: 'Llegó', done: 'Terminó', cancelled: 'Cancelada' };
+const STATUS: any = { booked: 'Reservada', done: 'Terminó', cancelled: 'Cancelada' };
 const DAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
 export default function Panel() {
@@ -18,6 +18,8 @@ export default function Panel() {
   const [msg, setMsg] = useState('');
   const [svcForm, setSvcForm] = useState<any>({ name: '', price: '', durationMin: 30, featured: false, offerPrice: '' });
   const [editId, setEditId] = useState<string | null>(null);
+  const [now, setNow] = useState(new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
 
   const load = useCallback(async () => {
     const me = await fetch('/api/auth/me');
@@ -38,11 +40,19 @@ export default function Panel() {
   const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
   const iso = (x: Date) => x.toISOString().slice(0, 10);
   const publicUrl = typeof location !== 'undefined' ? `${location.origin}/${biz.slug}` : `/${biz.slug}`;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const upcoming = active.filter((a) => a.status !== 'done' && (a.date > today() || (a.date === today() && a.endMin > nowMin)))
+    .sort((x, y) => x.date.localeCompare(y.date) || x.startMin - y.startMin);
+  const next = upcoming[0] || null;
+  const afterNext = upcoming[1] || null;
+  const nextSvc = next ? services.find((x) => x.id === next.serviceId) : null;
+  const minsToNext = next ? (next.date === today() ? next.startMin - nowMin : null) : null;
+  const waPhone = (ph: string) => { const dgt = (ph || '').replace(/\D/g, ''); return dgt.length === 9 ? '34' + dgt : dgt; };
 
   async function setStatus(id: string, status: string) {
     const r = await fetch(`/api/appointments/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
     const data = await r.json();
-    if (data.offer) setMsg(`Hueco ofrecido a ${data.offer.clientName} (${data.offer.date} ${data.offer.time}). Aviso WhatsApp: pendiente/asistido, aún sin conexión GHL — avísale desde Lista de espera.`);
+    if (data.offer) setMsg(`Hueco ofrecido a ${data.offer.clientName} (${data.offer.date} ${data.offer.time}). Aviso WhatsApp asistido (sin GHL)${data.offer.emailStatus === 'sent' ? ' y correo enviado' : data.offer.emailStatus ? `; correo: ${data.offer.emailStatus}` : ''}.`);
     else setMsg('');
     load();
   }
@@ -72,7 +82,6 @@ export default function Panel() {
       </div>
       {a.status !== 'cancelled' && a.status !== 'done' && (
         <div className="row" style={{ marginTop: 10 }}>
-          {a.status === 'booked' && <button className="btn small secondary" onClick={() => setStatus(a.id, 'arrived')}>Llegó</button>}
           <button className="btn small ok" onClick={() => setStatus(a.id, 'done')}>Terminó</button>
           <button className="btn small danger" onClick={() => setStatus(a.id, 'cancelled')}>Cancelar</button>
         </div>
@@ -102,6 +111,26 @@ export default function Panel() {
       </nav>
 
       {tab === 'hoy' && <>
+        <h2>Siguiente cliente</h2>
+        {next ? (
+          <div className="card" style={{ padding: 18 }}>
+            <div className="row" style={{ alignItems: 'flex-start' }}>
+              <div>
+                <b style={{ fontSize: 22 }}>{next.clientName}</b>
+                <br /><span className="muted">{next.date === today() ? 'Hoy' : next.date} a las {fmtMin(next.startMin)}{minsToNext !== null ? (minsToNext > 0 ? ` · en ${minsToNext} min` : ' · ahora') : ''}</span>
+                <br /><span className="muted small">{svcName(next.serviceId)}{nextSvc ? ` · ${eur(nextSvc.offerPriceCents ?? nextSvc.priceCents)} · ${nextSvc.durationMin} min` : ''} · código {next.code}</span>
+                <br /><a href={`tel:${next.clientPhone}`}>{next.clientPhone}</a>
+                {next.clientEmail && <><br /><a className="small" href={`mailto:${next.clientEmail}`}>{next.clientEmail}</a></>}
+                {afterNext && <><br /><span className="muted small">Después: {afterNext.clientName} · {afterNext.date === today() ? fmtMin(afterNext.startMin) : `${afterNext.date} ${fmtMin(afterNext.startMin)}`}</span></>}
+              </div>
+            </div>
+            <div className="row" style={{ marginTop: 12 }}>
+              <a className="btn small secondary" href={`tel:${next.clientPhone}`}>Llamar</a>
+              <a className="btn small secondary" target="_blank" href={`https://wa.me/${waPhone(next.clientPhone)}?text=${encodeURIComponent(`Hola ${next.clientName}, te esperamos en ${biz.name} ${next.date === today() ? 'hoy' : 'el ' + next.date} a las ${fmtMin(next.startMin)}.`)}`}>WhatsApp</a>
+              <button className="btn small ok" onClick={() => setStatus(next.id, 'done')}>Terminó · cobrar</button>
+            </div>
+          </div>
+        ) : <p className="muted">No hay próximos clientes. Comparte tu enlace para recibir reservas.</p>}
         <div className="grid">
           <div className="card stat"><b>{inRange(today(), today())}</b><span className="muted small">citas hoy</span></div>
           <div className="card stat"><b>{inRange(iso(monday), iso(sunday))}</b><span className="muted small">esta semana</span></div>
@@ -164,7 +193,7 @@ export default function Panel() {
         {waitlist.map((w, i) => (
           <div className="card" key={w.id} style={{ padding: 14 }}>
             <b>{i + 1}. {w.clientName}</b> <span className="pill">{w.status}</span>
-            <br /><span className="muted small">{w.clientPhone}{w.serviceId ? ` · ${svcName(w.serviceId)}` : ''}{w.preferredDate ? ` · prefiere ${w.preferredDate}` : ''}</span>
+            <br /><span className="muted small">{w.clientPhone}{w.clientEmail ? ` · ${w.clientEmail}` : ''}{w.serviceId ? ` · ${svcName(w.serviceId)}` : ''}{w.preferredDate ? ` · prefiere ${w.preferredDate}` : ''}</span>
           </div>
         ))}
       </>}

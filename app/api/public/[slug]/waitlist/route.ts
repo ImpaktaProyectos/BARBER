@@ -1,4 +1,4 @@
-import { json, err, isDate } from '@/lib/helpers';
+import { json, err, isDate, isEmail } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 export const dynamic = 'force-dynamic';
 export async function POST(req: Request, { params }: { params: { slug: string } }) {
@@ -6,6 +6,8 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   if (!b) return err('Peluquería no encontrada.', 404);
   const d = await req.json().catch(() => ({}));
   if (!d.clientName?.trim() || !d.clientPhone?.trim()) return err('Nombre y teléfono obligatorios.');
+  const clientEmail = d.clientEmail?.trim() ? d.clientEmail.trim().toLowerCase() : null;
+  if (clientEmail && !isEmail(clientEmail)) return err('Correo no válido.');
   let serviceId: string | null = null;
   if (d.serviceId) {
     const s = await store.getService(b.id, d.serviceId);
@@ -14,7 +16,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   }
   const entry = await store.addWaitlist({
     id: uid(), businessId: b.id, serviceId,
-    clientName: d.clientName.trim(), clientPhone: d.clientPhone.trim(),
+    clientName: d.clientName.trim(), clientPhone: d.clientPhone.trim(), clientEmail,
     preferredDate: isDate(d.preferredDate) ? d.preferredDate : null,
     status: 'waiting', createdAt: new Date().toISOString(),
   });
