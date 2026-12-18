@@ -152,3 +152,52 @@ html[data-theme="dark"] .pub{background:var(--background)}
 .pub-slots button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
 .pub-slots button.on{background:var(--salon);border-color:var(--salon);color:#fff}
 @media(max-width:359px){.pub-slots{grid-template-columns:repeat(2,1fr)}.pub-name{font-size:34px}}
+/* Responsive: jamás deslizar lateral en móvil (100% responsive) */
+html,body{max-width:100%;overflow-x:clip}
+body{overflow-wrap:break-word}
+img,svg,video,canvas,iframe{max-width:100%}
+img,video{height:auto}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+.wrap,.landing,.pub{width:100%}
+.row>*{min-width:0}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.l-grid3{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.l-grid2{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+.slotgrid{grid-template-columns:repeat(auto-fill,minmax(min(82px,100%),1fr))}
+.metrics>.metric{min-width:0;overflow-wrap:anywhere}
+.metric b{overflow-wrap:anywhere}
+.nextcard,.listrow,.pub-svc,.pub-chosen,.l-client,.l-next,.summarybar,.pub-sum-row{max-width:100%}
+.nextmain,.pub-svc-main,.l-feature>div,.l-steps li>div{min-width:0;overflow-wrap:anywhere}
+.code{overflow-wrap:anywhere}
+input,select,textarea,button{max-width:100%}
+textarea{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;font-size:16px;background:var(--surface);color:var(--text);margin:4px 0 12px;font-family:inherit}
+table{display:block;max-width:100%;overflow-x:auto}
+pre{max-width:100%;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.bottomnav{max-width:calc(100vw - 24px)}
+.pub-summary{max-width:100vw}
+@media(max-width:430px){
+ .wrap{padding-left:16px;padding-right:16px}
+ .landing{padding-left:16px;padding-right:16px}
+ .l-nav{gap:10px;flex-wrap:wrap}
+ .l-phone{padding:16px}
+ .l-day{flex-wrap:wrap}.l-day span{flex:1 1 70px}
+ .l-client{gap:10px;flex-wrap:wrap}
+ .l-price{padding:26px 18px}
+ .l-price-amount{font-size:44px}
+ .actions2{grid-template-columns:1fr 1fr}
+ .pub{padding-left:14px;padding-right:14px}
+ .pub-cover{padding:18px}
+ .pub-name{overflow-wrap:anywhere}
+ .pub-thumb,.pub-svc img,.pub-chosen img{width:52px;height:52px}
+ .pub-weeknav>button{min-width:28px}
+ .pub-week{gap:2px}
+ .nextcard{gap:8px;padding:12px}
+ .chev{min-width:36px}
+ .listrow{gap:8px;padding:12px}
+ .btn{white-space:normal;text-align:center}
+}
+@media(max-width:359px){
+ .actions2{grid-template-columns:1fr}
+ .l-day span{flex-basis:60px}
+ .metric{padding:12px 10px}
+}
