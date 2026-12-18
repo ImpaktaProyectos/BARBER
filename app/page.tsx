@@ -1,10 +1,11 @@
 import SalonSearch from './components/SalonSearch';
+import LandingMotion,{BarberMotion} from './components/LandingMotion';
 import { SHOT_HOY, SHOT_AGENDA, SHOT_RESERVAS, SHOT_CONFIRMACION, SHOT_AVISOS } from '@/lib/shots';
 const I = ({ d }: { d: string }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 const Shot = ({ src, alt, caption }: { src: string; alt: string; caption: string }) => (
-  <figure className="l-shot"><img src={src} alt={alt} loading="lazy" />
+  <figure className="l-shot reveal" data-parallax><img src={src} alt={alt} loading="lazy" />
     <figcaption>{caption} · Captura real, datos demo</figcaption></figure>
 );
 const features = [
@@ -25,7 +26,7 @@ const faqs = [
 ];
 export default function Home() {
   return (
-    <main className="landing">
+    <main className="landing"><LandingMotion/>
       <header className="l-nav">
         <div className="logo">MAVIA HAIR</div>
         <span className="l-nav-links"><a className="l-login" href="#para-salones">¿Tienes una barbería?</a><a className="l-login" href="/login">Acceso salón</a></span>
@@ -46,11 +47,11 @@ export default function Home() {
           <a className="btn l-cta" href="/register">Crear mi salón</a>
           <a className="btn secondary l-cta" href="#precio">23 €/mes · IVA incluido</a>
         </div>
-        <p className="l-note">Tu cliente reserva sin registrarse. Tú lo gestionas todo desde el móvil.</p>
+        <p className="l-note">Tu cliente reserva sin registrarse. Tú lo gestionas todo desde el móvil.</p><BarberMotion/>
         <Shot src={SHOT_HOY} alt="Pantalla Hoy de MAVIA HAIR con la próxima cita, métricas y huecos del día" caption="Pantalla Hoy: quién viene, cuánto llevas y qué huecos quedan" />
       </section>
 
-      <section className="l-section">
+      <section className="l-section reveal">
         <div className="l-split">
           <div>
             <h2>Lo que ve tu cliente</h2>
@@ -67,7 +68,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="l-section">
+      <section className="l-section reveal">
         <div className="l-split">
           <Shot src={SHOT_CONFIRMACION} alt="Confirmación de reserva con botones de calendario y avisos" caption="Confirmación: calendario y avisos en un toque" />
           <div>
@@ -83,11 +84,11 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="l-section">
+      <section className="l-section reveal">
         <h2>Todo lo que te quita faena</h2>
         <div className="l-grid2">
           {features.map((f) => (
-            <div className="l-card l-feature" key={f.title}>
+            <div className="l-card l-feature reveal" key={f.title}>
               <span className="l-icon"><I d={f.icon} /></span>
               <div><h3>{f.title}</h3><p>{f.text}</p></div>
             </div>
@@ -95,7 +96,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="l-section">
+      <section className="l-section reveal">
         <h2>Así se ve por dentro</h2>
         <p className="l-lead">Capturas reales de la aplicación con un salón de demostración. Lo que ves es lo que usas.</p>
         <div className="l-shots">
@@ -105,8 +106,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="l-section">
-        <div className="l-band">
+      <section className="l-section reveal">
+        <div className="l-band reveal">
           <h2>Cómo funciona</h2>
           <ol className="l-steps">
             <li><b>1</b><div><h3>Crea tu salón</h3><p>Nombre, horario, color y tus servicios con precio y duración. En minutos, desde el móvil.</p></div></li>
@@ -118,7 +119,7 @@ export default function Home() {
 
       <section className="l-section" id="precio">
         <h2>Un precio claro</h2>
-        <div className="l-price">
+        <div className="l-price reveal">
           <p className="l-price-label">MAVIA HAIR</p>
           <p className="l-price-amount">23 €<span>/mes por salón · IVA incluido</span></p>
           <p>Reservas 24/7 con tu propio enlace, agenda en el móvil, calendario y avisos para tus clientes, lista de espera y reseñas.</p>
@@ -127,16 +128,16 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="l-section">
+      <section className="l-section reveal">
         <h2>Preguntas de siempre</h2>
         <div className="l-faq">
           {faqs.map(([q, a]) => (
-            <details key={q}><summary>{q}</summary><p>{a}</p></details>
+            <details className="reveal" key={q}><summary>{q}</summary><p>{a}</p></details>
           ))}
         </div>
       </section>
 
-      <section className="l-final">
+      <section className="l-final reveal">
         <h2>Deja de coger citas con las manos ocupadas</h2>
         <p>Crea tu salón ahora y comparte tu enlace hoy mismo.</p>
         <div className="l-ctas"><a className="btn l-cta" href="/register">Crear mi salón · 23 €/mes IVA incluido</a></div>
