@@ -15,9 +15,11 @@ export async function POST(req: Request) {
     business = d.slug ? await store.businessBySlug(String(d.slug)) : null;
     if (!business) return err('Peluquería no encontrada.', 404);
     const code = String(d.code || '').trim().toUpperCase();
-    if (!code) return err('Falta el código de tu reserva.');
-    appointment = (await store.listAppointments(business.id)).find((a) => a.code === code && a.status !== 'cancelled') || null;
-    if (!appointment) return err('No encontramos esa reserva.', 404);
+    // Sin cuenta y sin código: suscripción al salón. Al reservar, el código la liga a la cita y programa recordatorios.
+    if (code) {
+      appointment = (await store.listAppointments(business.id)).find((a) => a.code === code && a.status !== 'cancelled') || null;
+      if (!appointment) return err('No encontramos esa reserva.', 404);
+    }
   } else {
     business = await currentBusiness();
     if (!business) return err('Sin sesión.', 401);

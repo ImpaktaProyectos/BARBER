@@ -85,14 +85,14 @@ export default function PushOptIn({ audience, slug, code }: { audience: 'panel' 
       <p className="muted small">
         {audience === 'panel'
           ? 'Instálala como una app (sin tienda) y recibe nuevas reservas y recordatorios automáticos, sin WhatsApp.'
-          : 'Instálala en tu pantalla de inicio y te avisamos solos: confirmación y recordatorios 24 h y 2 h antes.'}
+          : 'Sin crear cuenta: activa los avisos y te recordamos tu cita solos (24 h y 2 h antes). Tu móvil te pedirá permiso una vez; sin ese permiso ningún navegador puede enviarlos.'}
       </p>
       {installed && <p className="small">✓ App instalada en este dispositivo.</p>}
       {!installed && ios && (
         <ol className="small" style={{ margin: '8px 0', paddingLeft: 20 }}>
           <li>Toca <b>Compartir</b> (el cuadrado con la flecha, abajo en Safari).</li>
           <li>Elige <b>Añadir a pantalla de inicio</b> y confirma con <b>Añadir</b>.</li>
-          <li>Abre <b>MAVIA HAIR</b> desde el icono nuevo y toca «Activar notificaciones» aquí.</li>
+          <li>Abre el icono nuevo de tu barbería y toca «Activar notificaciones» aquí.</li>
         </ol>)}
       {!installed && ios && <p className="muted small">En iPhone/iPad los avisos web solo funcionan desde la app instalada (iOS 16.4 o superior) y con tu permiso. Sin instalarla no pueden llegar.</p>}
       {!installed && !ios && installEvt && (

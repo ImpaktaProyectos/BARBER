@@ -126,6 +126,10 @@ export const store = {
     if (storageMode() === 'postgres') { const p = await db(); const r = await p.query('SELECT * FROM businesses WHERE id=$1', [id]); return r.rows[0] ? bRow(r.rows[0]) : null; }
     return (await readDb()).businesses.find((x) => x.id === id) || null;
   },
+  async listBusinesses(): Promise<Business[]> {
+    if (storageMode() === 'postgres') { const p = await db(); const r = await p.query('SELECT * FROM businesses ORDER BY name'); return r.rows.map(bRow); }
+    return (await readDb()).businesses;
+  },
   async updateHours(id: string, openHour: number, closeHour: number, openDays: number[]) {
     if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET open_hour=$2,close_hour=$3,open_days=$4 WHERE id=$1', [id, openHour, closeHour, JSON.stringify(openDays)]); }
     else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) { b.openHour = openHour; b.closeHour = closeHour; b.openDays = openDays; } await writeDb(d); }

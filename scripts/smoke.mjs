@@ -160,6 +160,32 @@ check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clie
   check('cambio contraseña (step-up o fallback declarado)', r.status === 200 && ['verified','unavailable_email_not_configured'].includes(r.body.stepUp), JSON.stringify(r.body));
 }
 
+// Buscador cliente sin registro + manifest PWA por salón + push sin cuenta
+{
+  r = await pub(`/api/public/search?q=${encodeURIComponent('Barbería A ' + stamp)}`);
+  check('buscador encuentra salón por nombre sin registro', r.status === 200 && r.body.results?.some((x) => x.slug === `a-${stamp}` && x.fromPriceCents <= 1800), JSON.stringify(r.body).slice(0,300));
+  r = await pub(`/api/public/search?q=${encodeURIComponent('corte barba')}`);
+  check('buscador encuentra por servicio', r.status === 200 && r.body.results?.some((x) => x.slug === `a-${stamp}`), JSON.stringify(r.body).slice(0,200));
+  r = await pub('/api/public/search?q=x');
+  check('buscador exige 2+ letras', r.status === 200 && r.body.results.length === 0);
+  const man = await (await fetch(`${BASE}/api/manifest/a-${stamp}`)).json();
+  check('manifest por salón: nombre/start_url/scope propios', man.name === `Barbería A ${stamp}` && man.start_url.startsWith(`/a-${stamp}`) && man.scope === `/a-${stamp}` && man.id === `/a-${stamp}`, JSON.stringify(man).slice(0,300));
+  const man404 = await fetch(`${BASE}/api/manifest/no-existe-${stamp}`);
+  check('manifest salón inexistente 404', man404.status === 404);
+  const slugHtml = await (await fetch(`${BASE}/a-${stamp}`)).text();
+  check('perfil salón enlaza su manifest', slugHtml.includes(`/api/manifest/a-${stamp}`));
+  const homeHtml = await (await fetch(BASE + '/')).text();
+  check('home: Busco barbería protagonista + acceso salón discreto', homeHtml.includes('Busco barbería') && homeHtml.includes('Acceso salón'));
+  // Suscripción push cliente sin cuenta ni código (claves de prueba válidas en formato)
+  const crypto = await import('node:crypto');
+  const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys();
+  const p256dh = ecdh.getPublicKey().toString('base64url');
+  const auth = crypto.randomBytes(16).toString('base64url');
+  r = await pub('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ audience: 'client', slug: `a-${stamp}`,
+    subscription: { endpoint: `https://push.example.com/${stamp}`, keys: { p256dh, auth } } }) });
+  check('push cliente sin cuenta ni código: suscripción al salón', r.status === 201 && r.body.audience === 'client', JSON.stringify(r.body).slice(0,300));
+}
+
 // Páginas HTML
 for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
   const res = await fetch(BASE + path);

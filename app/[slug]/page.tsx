@@ -15,12 +15,15 @@ export default function PublicPage({params}:{params:{slug:string}}){
  const [name,setName]=useState('');const [phone,setPhone]=useState('');const [email,setEmail]=useState('');
  const [error,setError]=useState('');const [done,setDone]=useState<any>(null);const [waitDone,setWaitDone]=useState<any>(null);
  const [showWait,setShowWait]=useState(false);const [showManage,setShowManage]=useState(false);
- const [code,setCode]=useState('');const [managed,setManaged]=useState<any>(null);const [busy,setBusy]=useState(false);
+ const [code,setCode]=useState('');const [saveData,setSaveData]=useState(true);const [hasSaved,setHasSaved]=useState(false);const [isFav,setIsFav]=useState(false);const [managed,setManaged]=useState<any>(null);const [busy,setBusy]=useState(false);
  const svc=services.find(s=>s.id===serviceId);
  const price=svc?(svc.offerPriceCents??svc.priceCents):0;
  const salon=/^#[0-9a-f]{6}$/i.test(biz?.themeColor||'')?biz.themeColor:(/barber[ií]a norte/i.test(biz?.name||'')?'#245445':'#2451DC');
  const location=biz?.address||biz?.location||biz?.city||'';
  const cover=biz?.coverUrl||biz?.photoUrl||biz?.imageUrl||'';
+ useEffect(()=>{try{const d=JSON.parse(localStorage.getItem('mh-client-data')||'null');
+   if(d){setName(d.name||'');setPhone(d.phone||'');setEmail(d.email||'');setHasSaved(true);}
+   const f=JSON.parse(localStorage.getItem('mh-favorite-salon')||'null');if(f?.slug===params.slug)setIsFav(true);}catch{}},[params.slug]);
  useEffect(()=>{fetch(`/api/public/${params.slug}`).then(async r=>{
   if(!r.ok){setError('Esta peluquería no existe.');return;}
   const d=await r.json();setBiz(d.business);setServices(d.services);
@@ -37,17 +40,21 @@ export default function PublicPage({params}:{params:{slug:string}}){
    const r=await fetch(`/api/public/${params.slug}/slots?date=${d}&serviceId=${serviceId}`);const j=await r.json();
    if(j.slots?.length){setDate(d);setTimeout(()=>setStartMin(j.slots[0].startMin),350);setBusy(false);return;}}
   setBusy(false);setError('No hay huecos en los próximos 21 días. Apúntate a la lista de espera.');}
+ function persistData(){try{if(saveData){localStorage.setItem('mh-client-data',JSON.stringify({name:name.trim(),phone:phone.trim(),email:email.trim()}));setHasSaved(true);}
+   else localStorage.removeItem('mh-client-data');}catch{}}
+ function saveFavorite(){try{localStorage.setItem('mh-favorite-salon',JSON.stringify({slug:params.slug,name:biz?.name||params.slug}));setIsFav(true);}catch{}}
+ function forgetData(){try{localStorage.removeItem('mh-client-data');}catch{}setHasSaved(false);setSaveData(false);}
  async function book(e:any){e.preventDefault();setError('');if(startMin===null){setError('Elige una hora.');setStep(2);return;}
   setBusy(true);
   const r=await fetch(`/api/public/${params.slug}/book`,{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({clientName:name,clientPhone:phone,clientEmail:email||undefined,serviceId,date,startMin})});
   const d=await r.json();setBusy(false);
-  if(r.ok)setDone(d);else{setError(d.error||'No se pudo reservar.');if(r.status===409)setStep(2);}}
+  if(r.ok){persistData();saveFavorite();setDone(d);}else{setError(d.error||'No se pudo reservar.');if(r.status===409)setStep(2);}}
  async function joinWaitlist(){setError('');
   if(!name.trim()||!phone.trim()){setError('Escribe tu nombre y teléfono para apuntarte.');return;}
   const r=await fetch(`/api/public/${params.slug}/waitlist`,{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({clientName:name,clientPhone:phone,clientEmail:email||undefined,serviceId,preferredDate:date})});
-  const d=await r.json();if(r.ok)setWaitDone(d);else setError(d.error||'No se pudo apuntar.');}
+  const d=await r.json();if(r.ok){persistData();saveFavorite();setWaitDone(d);}else setError(d.error||'No se pudo apuntar.');}
  async function manage(action?:string){setError('');
   const r2=action
    ?await fetch(`/api/public/${params.slug}/manage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,action})})
@@ -67,6 +74,7 @@ export default function PublicPage({params}:{params:{slug:string}}){
     <a className="btn small secondary" href={done.calendar.google} target="_blank" rel="noreferrer">Google Calendar</a>
     <a className="btn small secondary" href={done.calendar.outlook} target="_blank" rel="noreferrer">Outlook</a>
    </div></div>}
+  <p className="small muted">Este salón queda guardado como tu barbería en este dispositivo{saveData?' y tus datos listos para la próxima reserva':''}.</p>
   <PushOptIn audience="client" slug={params.slug} code={done.code}/></div></main>);
  return(<main className="pub" style={style}>
   {step===1&&<>
@@ -96,6 +104,12 @@ export default function PublicPage({params}:{params:{slug:string}}){
        <a className="btn small secondary" href={managed.calendar.outlook} target="_blank" rel="noreferrer">Outlook</a></div>}
      {managed.status!=='cancelled'&&<button type="button" className="btn full secondary" onClick={()=>manage('cancel')}>Cancelar cita</button>}</div>}
    </div>}
+   <div className="card" style={{marginTop:16}}>
+    <b>{isFav?'✓ Es tu barbería guardada':'Guarda esta barbería en tu móvil'}</b>
+    <p className="muted small">Sin crear cuenta: si añades esta página a tu pantalla de inicio, el icono abrirá siempre {biz.name}. Y si activas los avisos, te recordamos tu cita solos.</p>
+    {!isFav&&<button type="button" className="btn small pub-btn" onClick={saveFavorite}>Guardar como mi barbería</button>}
+    <PushOptIn audience="client" slug={params.slug}/>
+   </div>
    {svc&&<div className="pub-summary"><div className="pub-sum-row"><span><b>{svc.name}</b><small>{svc.durationMin} min</small></span><b>{eur(price)}</b></div>
     <button type="button" className="btn full pub-btn" onClick={()=>setStep(2)}>Ver horarios <span aria-hidden="true">→</span></button></div>}
   </>}
@@ -123,6 +137,8 @@ export default function PublicPage({params}:{params:{slug:string}}){
     <label>Nombre<input value={name} onChange={e=>setName(e.target.value)}/></label>
     <label>Teléfono<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="600 123 456"/></label>
     <label>Correo (opcional)<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+    <label className="save-toggle"><input type="checkbox" checked={saveData} onChange={e=>setSaveData(e.target.checked)}/>
+     <span><b>Guardar mis datos para la próxima vez</b><small>Solo en este dispositivo, sin crear cuenta. Puedes borrarlos cuando quieras.</small></span></label>
     <button type="button" className="btn full pub-btn" onClick={joinWaitlist}>Apuntarme</button></div>}
    <div className="pub-summary"><div className="pub-sum-row">
     <span><b>{startMin!==null?`${dateLabel} · ${fmtMin(startMin)} – ${fmtMin(startMin+svc.durationMin)}`:dateLabel}</b>
@@ -140,6 +156,9 @@ export default function PublicPage({params}:{params:{slug:string}}){
     <label>Nombre<input required value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label>
     <label>Teléfono<input required type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="600 123 456" autoComplete="tel"/></label>
     <label>Correo (opcional, para confirmarte la cita)<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="tu@correo.es" autoComplete="email"/></label>
+    <label className="save-toggle"><input type="checkbox" checked={saveData} onChange={e=>setSaveData(e.target.checked)}/>
+     <span><b>Guardar mis datos para la próxima vez</b><small>Nombre, teléfono y correo quedan solo en este dispositivo, sin crear cuenta, para reservar en segundos la próxima vez.</small></span></label>
+    {hasSaved&&<button type="button" className="pub-link" onClick={forgetData}>Borrar mis datos guardados de este dispositivo</button>}
     <div className="pub-summary"><div className="pub-sum-row"><span><b>{svc.name}</b><small>{svc.durationMin} min</small></span><b>{eur(price)}</b></div>
      <button className="btn full pub-btn" disabled={busy}>{busy?'Confirmando…':'Confirmar reserva'}</button></div>
    </form>

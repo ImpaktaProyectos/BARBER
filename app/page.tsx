@@ -1,3 +1,4 @@
+import SalonSearch from './components/SalonSearch';
 import { SHOT_HOY, SHOT_AGENDA, SHOT_RESERVAS, SHOT_CONFIRMACION, SHOT_AVISOS } from '@/lib/shots';
 const I = ({ d }: { d: string }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -27,9 +28,17 @@ export default function Home() {
     <main className="landing">
       <header className="l-nav">
         <div className="logo">MAVIA HAIR</div>
-        <a className="l-login" href="/login">Ya tengo cuenta</a>
+        <span className="l-nav-links"><a className="l-login" href="#para-salones">¿Tienes una barbería?</a><a className="l-login" href="/login">Acceso salón</a></span>
       </header>
       <section className="l-hero">
+        <p className="l-eyebrow">Reserva sin registrarte</p>
+        <h1>Busco barbería</h1>
+        <p className="l-sub">Encuentra tu peluquería o barbería, elige servicio y hora, y listo. Sin crear cuenta y sin bajar ninguna app.</p>
+        <SalonSearch />
+        <p className="l-note">¿Ya tienes el enlace de tu barbería? Ábrelo y guárdalo en tu pantalla de inicio: siempre abrirá tu salón.</p>
+      </section>
+
+      <section className="l-hero" id="para-salones">
         <p className="l-eyebrow">Para peluquerías y barberías</p>
         <h1>Tus clientes reservan solos. Tú sigues cortando.</h1>
         <p className="l-sub">Tu enlace de reservas, tu agenda clara en el móvil, avisos automáticos y una lista de espera que rellena los huecos. Sin llamadas, sin libreta y sin perseguir mensajes.</p>
