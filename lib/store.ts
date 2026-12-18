@@ -7,13 +7,15 @@ import crypto from 'crypto';
 // - Archivo JSON local si no existe        -> solo desarrollo/prueba.
 //   En Vercel sin DATABASE_URL el filesystem es efímero: los datos se pierden.
 
-export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null; notifications?: any; ownerPhone?: string|null; reviewUrl?: string|null };
+export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null; notifications?: any; ownerPhone?: string|null; reviewUrl?: string|null; twoFactorEnabled?: boolean|null };
 export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean; photoUrl?: string|null };
 export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; clientEmail?: string | null; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
 export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; clientEmail?: string | null; preferredDate: string | null; status: string; createdAt: string };
 export type WaQueueItem = { id: string; businessId: string; slug: string; appointmentId: string | null; templateKey: string; category: string; toPhone: string; text: string; vars: Record<string,string>; sendAt: string; status: string; messageId: string | null; error: string | null; dedupeKey: string; createdAt: string };
 export type PushSubscription = { id: string; businessId: string; audience: string; endpoint: string; p256dh: string; auth: string; appointmentId: string | null; clientPhone: string | null; userAgent: string | null; active: boolean; createdAt: string; lastSeenAt: string };
 export type PushQueueItem = { id: string; businessId: string; subscriptionId: string; appointmentId: string | null; templateKey: string; title: string; body: string; url: string; sendAt: string; status: string; attempts: number; error: string | null; dedupeKey: string; createdAt: string };
+export type AuthChallenge = { id: string; businessId: string; purpose: string; codeHash: string; attempts: number; maxAttempts: number; expiresAt: string; usedAt: string|null; createdAt: string; ipHash: string|null };
+export type AuditEntry = { id: string; businessId: string; event: string; detail: string|null; ipHash: string|null; userAgent: string|null; createdAt: string };
 export type Offer = { id: string; businessId: string; waitlistId: string; date: string; startMin: number; expiresAt: string; status: string; createdAt: string };
 
 export const uid = () => crypto.randomUUID();
@@ -44,6 +46,11 @@ async function db() {
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS notifications TEXT;
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS owner_phone TEXT;
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS review_url TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN;
+        CREATE TABLE IF NOT EXISTS auth_challenges (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, purpose TEXT NOT NULL, code_hash TEXT NOT NULL, attempts INT NOT NULL DEFAULT 0, max_attempts INT NOT NULL DEFAULT 5, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), ip_hash TEXT);
+        CREATE INDEX IF NOT EXISTS idx_auth_ch_biz ON auth_challenges(business_id, purpose, created_at);
+        CREATE TABLE IF NOT EXISTS auth_audit (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT, ip_hash TEXT, user_agent TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+        CREATE INDEX IF NOT EXISTS idx_auth_audit_biz ON auth_audit(business_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, audience TEXT NOT NULL, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, appointment_id TEXT, client_phone TEXT, user_agent TEXT, active BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now());
         CREATE TABLE IF NOT EXISTS push_queue (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, subscription_id TEXT NOT NULL, appointment_id TEXT, template_key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, send_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INT NOT NULL DEFAULT 0, error TEXT, dedupe_key TEXT UNIQUE NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
         CREATE INDEX IF NOT EXISTS idx_push_due ON push_queue(status, send_at);
@@ -57,7 +64,7 @@ async function db() {
   await schemaReady;
   return pool;
 }
-const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null, notifications: r.notifications ? JSON.parse(r.notifications) : null, ownerPhone: r.owner_phone ?? null, reviewUrl: r.review_url ?? null });
+const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null, notifications: r.notifications ? JSON.parse(r.notifications) : null, ownerPhone: r.owner_phone ?? null, reviewUrl: r.review_url ?? null, twoFactorEnabled: r.two_factor_enabled ?? null });
 const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active, photoUrl: r.photo_url ?? null });
 const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
 const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
@@ -67,8 +74,8 @@ const pqRow = (r: any): PushQueueItem => ({ id: r.id, businessId: r.business_id,
 const oRow = (r: any): Offer => ({ id: r.id, businessId: r.business_id, waitlistId: r.waitlist_id, date: r.date, startMin: r.start_min, expiresAt: new Date(r.expires_at).toISOString(), status: r.status, createdAt: String(r.created_at) });
 
 /* ---------------- Archivo JSON (dev) ---------------- */
-type FileDb = { businesses: Business[]; services: Service[]; appointments: Appointment[]; waitlist: WaitlistEntry[]; offers: Offer[]; waQueue: WaQueueItem[]; pushSubs: PushSubscription[]; pushQueue: PushQueueItem[] };
-const empty = (): FileDb => ({ businesses: [], services: [], appointments: [], waitlist: [], offers: [], waQueue: [], pushSubs: [], pushQueue: [] });
+type FileDb = { businesses: Business[]; services: Service[]; appointments: Appointment[]; waitlist: WaitlistEntry[]; offers: Offer[]; waQueue: WaQueueItem[]; pushSubs: PushSubscription[]; pushQueue: PushQueueItem[]; authChallenges: AuthChallenge[]; auditLog: AuditEntry[] };
+const empty = (): FileDb => ({ businesses: [], services: [], appointments: [], waitlist: [], offers: [], waQueue: [], pushSubs: [], pushQueue: [], authChallenges: [], auditLog: [] });
 function filePath() {
   const dir = process.env.DATA_DIR || path.join(process.cwd(), 'data');
   try { fs.mkdirSync(dir, { recursive: true }); return path.join(dir, 'db.json'); }
@@ -289,4 +296,46 @@ export const store = {
     if (storageMode() === 'postgres') { const p = await db(); await p.query("UPDATE push_queue SET status='cancelled' WHERE appointment_id=$1 AND status='pending' AND template_key LIKE 'recordatorio%'", [appointmentId]); }
     else { const d = await readDb(); d.pushQueue.forEach((q) => { if (q.appointmentId === appointmentId && q.status === 'pending' && q.templateKey.startsWith('recordatorio')) q.status = 'cancelled'; }); await writeDb(d); }
   },
+  async updatePassword(id: string, passwordHash: string) {
+    if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET password_hash=$2 WHERE id=$1', [id, passwordHash]); }
+    else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) b.passwordHash = passwordHash; await writeDb(d); }
+  },
+  async setTwoFactor(id: string, enabled: boolean) {
+    if (storageMode() === 'postgres') { const p = await db(); await p.query('UPDATE businesses SET two_factor_enabled=$2 WHERE id=$1', [id, enabled]); }
+    else { const d = await readDb(); const b = d.businesses.find((x) => x.id === id); if (b) b.twoFactorEnabled = enabled; await writeDb(d); }
+  },
+  async createChallenge(c: AuthChallenge) {
+    if (storageMode() === 'postgres') { const p = await db();
+      await p.query("UPDATE auth_challenges SET used_at=now() WHERE business_id=$1 AND purpose=$2 AND used_at IS NULL", [c.businessId, c.purpose]);
+      await p.query('INSERT INTO auth_challenges(id,business_id,purpose,code_hash,attempts,max_attempts,expires_at,used_at,created_at,ip_hash) VALUES($1,$2,$3,$4,0,$5,$6,NULL,$7,$8)',
+        [c.id,c.businessId,c.purpose,c.codeHash,c.maxAttempts,c.expiresAt,c.createdAt,c.ipHash]); }
+    else { const d = await readDb(); d.authChallenges.forEach((x)=>{ if(x.businessId===c.businessId&&x.purpose===c.purpose&&!x.usedAt) x.usedAt=new Date().toISOString(); });
+      d.authChallenges.push(c); d.authChallenges=d.authChallenges.slice(-200); await writeDb(d); }
+    return c;
+  },
+  async getChallenge(id: string): Promise<AuthChallenge|null> {
+    if (storageMode() === 'postgres') { const p = await db(); const r = await p.query('SELECT * FROM auth_challenges WHERE id=$1',[id]);
+      if(!r.rows[0]) return null; const x=r.rows[0];
+      return { id:x.id,businessId:x.business_id,purpose:x.purpose,codeHash:x.code_hash,attempts:x.attempts,maxAttempts:x.max_attempts,expiresAt:new Date(x.expires_at).toISOString(),usedAt:x.used_at?new Date(x.used_at).toISOString():null,createdAt:new Date(x.created_at).toISOString(),ipHash:x.ip_hash??null }; }
+    return (await readDb()).authChallenges.find((x)=>x.id===id)||null;
+  },
+  async updateChallenge(id: string, patch: Partial<AuthChallenge>) {
+    if (storageMode() === 'postgres') { const p = await db();
+      await p.query('UPDATE auth_challenges SET attempts=COALESCE($2,attempts),used_at=COALESCE($3,used_at) WHERE id=$1',[id,patch.attempts??null,patch.usedAt??null]); }
+    else { const d=await readDb(); const c=d.authChallenges.find((x)=>x.id===id); if(c) Object.assign(c,patch); await writeDb(d); }
+  },
+  async recentChallenges(businessId: string, purpose: string, sinceIso: string): Promise<number> {
+    if (storageMode() === 'postgres') { const p=await db(); const r=await p.query('SELECT count(*)::int AS n FROM auth_challenges WHERE business_id=$1 AND purpose=$2 AND created_at>=$3',[businessId,purpose,sinceIso]); return r.rows[0].n; }
+    return (await readDb()).authChallenges.filter((x)=>x.businessId===businessId&&x.purpose===purpose&&x.createdAt>=sinceIso).length;
+  },
+  async addAudit(e: AuditEntry) {
+    if (storageMode() === 'postgres') { const p=await db(); await p.query('INSERT INTO auth_audit(id,business_id,event,detail,ip_hash,user_agent,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[e.id,e.businessId,e.event,e.detail,e.ipHash,e.userAgent,e.createdAt]); }
+    else { const d=await readDb(); d.auditLog.push(e); d.auditLog=d.auditLog.slice(-500); await writeDb(d); }
+  },
+  async listAudit(businessId: string, limit=30): Promise<AuditEntry[]> {
+    if (storageMode() === 'postgres') { const p=await db(); const r=await p.query('SELECT * FROM auth_audit WHERE business_id=$1 ORDER BY created_at DESC LIMIT $2',[businessId,limit]);
+      return r.rows.map((x:any)=>({id:x.id,businessId:x.business_id,event:x.event,detail:x.detail??null,ipHash:x.ip_hash??null,userAgent:x.user_agent??null,createdAt:new Date(x.created_at).toISOString()})); }
+    return (await readDb()).auditLog.filter((x)=>x.businessId===businessId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,limit);
+  },
+
 };

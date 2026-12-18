@@ -142,6 +142,24 @@ check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clie
   check('SW: push visible + pushsubscriptionchange + badge', sw.includes('showNotification') && sw.includes('pushsubscriptionchange') && sw.includes('setAppBadge'));
 }
 
+// 2FA por email (fallback honesto sin correo activo)
+{
+  const fresh = jar();
+  r = await fresh('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: `a-${stamp}@test.es`, password: 'password123' }) });
+  check('login dispositivo nuevo sin correo activo: entra con aviso 2FA pendiente (no bloquea piloto)',
+    r.status === 200 && ['unavailable_email_not_configured','device_recognized','disabled'].includes(r.body.twoFactor), JSON.stringify(r.body));
+  r = await A('/api/auth/2fa');
+  check('estado 2FA + auditoría visible', r.status === 200 && typeof r.body.enabled === 'boolean' && typeof r.body.emailConfigured === 'boolean' && Array.isArray(r.body.audit) && r.body.audit.length > 0, JSON.stringify(r.body).slice(0,300));
+  r = await pub('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ challengeId: 'no-existe', code: '123456' }) });
+  check('OTP con challenge falso rechazado', r.status === 400, String(r.status));
+  r = await pub('/api/auth/recover', { method: 'POST', body: JSON.stringify({ email: `a-${stamp}@test.es` }) });
+  check('recuperación respuesta genérica sin revelar cuenta', r.status === 202 && !!r.body.note, JSON.stringify(r.body));
+  r = await A('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword: 'mala', newPassword: 'nueva-clave-123' }) });
+  check('cambio contraseña exige actual correcta', r.status === 401, String(r.status));
+  r = await A('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword: 'password123', newPassword: 'password123' }) });
+  check('cambio contraseña (step-up o fallback declarado)', r.status === 200 && ['verified','unavailable_email_not_configured'].includes(r.body.stepUp), JSON.stringify(r.body));
+}
+
 // Páginas HTML
 for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
   const res = await fetch(BASE + path);

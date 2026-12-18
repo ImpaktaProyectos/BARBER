@@ -102,3 +102,15 @@ export function sendWaitlistOffer(o: { to?: string|null; clientName: string; bra
     `Hola ${o.clientName}, hueco libre en ${o.brand.name}: ${fechaEs(o.date, o.time)}. Caduca el ${exp}.`,
     { brand: o.brand });
 }
+export function sendOtpEmail(o: { brand: SalonBrand; code: string; purpose: string }) {
+  const what = o.purpose === 'login' ? 'entrar en tu panel desde un dispositivo no reconocido'
+    : o.purpose === 'recovery' ? 'restablecer tu contraseña'
+    : o.purpose === 'password_change' ? 'cambiar tu contraseña' : 'confirmar una acción sensible';
+  const body = `<p style="font-size:16px">Tu código para ${esc(what)} es:</p>
+    <p style="font-size:34px;font-weight:700;letter-spacing:8px;margin:14px 0">${esc(o.code)}</p>
+    <p style="font-size:14px;color:#586579">Caduca en 10 minutos y solo sirve una vez. Si no has sido tú, cambia tu contraseña cuanto antes y no compartas este código con nadie.</p>`;
+  return sendEmail(o.brand.email, `Tu código de acceso · ${o.brand.name}: ${o.code}`,
+    layout(o.brand, 'Código de verificación', body),
+    `Tu código para ${what} en ${o.brand.name} es ${o.code}. Caduca en 10 minutos, un solo uso.`,
+    { brand: o.brand });
+}

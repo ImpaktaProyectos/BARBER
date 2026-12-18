@@ -1,6 +1,7 @@
 import { json, err, slugify, RESERVED } from '@/lib/helpers';
 import { store, uid } from '@/lib/store';
 import { hashPassword, setSession, publicBusiness } from '@/lib/auth';
+import { setDeviceCookie, audit } from '@/lib/twofactor';
 export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const { name, slug: rawSlug, email, password } = await req.json().catch(() => ({}));
@@ -17,6 +18,6 @@ export async function POST(req: Request) {
   });
   // Servicio inicial editable, para que la página pública no nazca vacía
   await store.createService({ id: uid(), businessId: b.id, name: 'Corte', priceCents: 1500, durationMin: 30, featured: true, offerPriceCents: null, active: true });
-  setSession(b.id);
+  setSession(b.id); setDeviceCookie(b.id); await audit(b.id, 'account_registered', req, 'dispositivo inicial reconocido');
   return json({ business: publicBusiness(b) }, 201);
 }

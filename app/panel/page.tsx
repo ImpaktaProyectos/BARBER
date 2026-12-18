@@ -17,12 +17,12 @@ export default function Panel(){
  const [editId,setEditId]=useState<string|null>(null);const [now,setNow]=useState(new Date());
  const [nextOpen,setNextOpen]=useState(false);const [sheet,setSheet]=useState('');
  const [form,setForm]=useState<any>({clientName:'',clientPhone:'',serviceId:'',date:localToday(),time:'10:00',durationMin:30,label:''});
- const [theme,setTheme]=useState('sistema');const [notifs,setNotifs]=useState<any[]>([]);const [ownerPhone,setOwnerPhone]=useState('');const [openNotif,setOpenNotif]=useState('');const [notifPhone,setNotifPhone]=useState('');const [reviewUrl,setReviewUrl]=useState('');const [pushInfo,setPushInfo]=useState<any>(null);const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
+ const [theme,setTheme]=useState('sistema');const [notifs,setNotifs]=useState<any[]>([]);const [ownerPhone,setOwnerPhone]=useState('');const [openNotif,setOpenNotif]=useState('');const [notifPhone,setNotifPhone]=useState('');const [reviewUrl,setReviewUrl]=useState('');const [pushInfo,setPushInfo]=useState<any>(null);const [metric,setMetric]=useState('');const [sec,setSec]=useState<any>(null);const [pwForm,setPwForm]=useState<any>({current:'',next:'',code:'',challengeId:''});const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),30000);setTheme(localStorage.getItem('mh-theme')||'sistema');return()=>clearInterval(t);},[]);
  const load=useCallback(async()=>{const me=await fetch('/api/auth/me');if(!me.ok){location.href='/login';return;}
   setBiz((await me.json()).business);
   const [a,w]=await Promise.all([fetch('/api/appointments').then(r=>r.json()),fetch('/api/waitlist').then(r=>r.json())]);
-  fetch('/api/notifications').then(r=>r.json()).then(n=>{setNotifs(n.templates||[]);setOwnerPhone(n.ownerPhone||'');setReviewUrl(n.reviewUrl||'');setPushInfo(n.push||null);}).catch(()=>{});setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
+  fetch('/api/auth/2fa').then(r=>r.json()).then(setSec).catch(()=>{});fetch('/api/notifications').then(r=>r.json()).then(n=>{setNotifs(n.templates||[]);setOwnerPhone(n.ownerPhone||'');setReviewUrl(n.reviewUrl||'');setPushInfo(n.push||null);}).catch(()=>{});setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
  useEffect(()=>{load();},[load]);
  if(!biz)return <main className="wrap"><p className="muted">Cargando tu panel…</p></main>;
  const svc=(id:string)=>services.find(s=>s.id===id);const svcName=(id:string)=>id?svc(id)?.name||'Servicio':'Bloqueo';
@@ -65,6 +65,12 @@ export default function Panel(){
   const d=await r.json();setMsg(r.ok?'Hecho.':d.error);load();}
  async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
  async function saveBrand(){const r=await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({themeColor:biz.themeColor||'',address:biz.address||'',coverUrl:biz.coverUrl||''})});setMsg(r.ok?'Marca guardada: se usa en reservas, correos y calendario.':'No se pudo guardar la marca.');if(r.ok)load();}
+ async function toggle2fa(enabled:boolean,code?:string,challengeId?:string){const r=await fetch('/api/auth/2fa',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,code,challengeId})});const d=await r.json().catch(()=>({}));
+  if(r.status===202&&d.stepUpRequired){const c=prompt(`Te hemos enviado un código a ${d.maskedEmail}. Escríbelo para desactivar la verificación:`);if(c)toggle2fa(false,c,d.challengeId);return;}
+  setMsg(r.ok?(enabled?'Verificación en dos pasos activada.':'Verificación en dos pasos desactivada.'):(d.error||'No se pudo cambiar.'));load();}
+ async function changePassword(e:any){e.preventDefault();const r=await fetch('/api/auth/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword:pwForm.current,newPassword:pwForm.next,code:pwForm.code||undefined,challengeId:pwForm.challengeId||undefined})});const d=await r.json().catch(()=>({}));
+  if(r.status===202&&d.stepUpRequired){setPwForm({...pwForm,challengeId:d.challengeId});setMsg(`Te hemos enviado un código a ${d.maskedEmail}. Escríbelo y confirma el cambio.`);return;}
+  if(r.ok){setPwForm({current:'',next:'',code:'',challengeId:''});setMsg('Contraseña cambiada.');load();}else setMsg(d.error||'No se pudo cambiar la contraseña.');}
  function applyTheme(t:string){setTheme(t);if(t==='sistema'){localStorage.removeItem('mh-theme');delete document.documentElement.dataset.theme;}
   else{localStorage.setItem('mh-theme',t);document.documentElement.dataset.theme=t;}}
  const fill=(text:string)=>{const a=next;const vars:any={nombre:a?.clientName||'cliente',salon:biz.name,servicio:a?svcName(a.serviceId):'tu servicio',fecha:a?a.date:today,hora:a?fmtMin(a.startMin):'',profesional:'el equipo',enlace:publicUrl,resenas:reviewUrl||publicUrl};return text.replace(/\{(\w+)\}/g,(_:any,k:string)=>vars[k]??`{${k}}`);};
@@ -218,6 +224,27 @@ export default function Panel(){
     <div className="row">{DAYS.map((label,i)=>(<button type="button" key={i} className={`slot ${biz.openDays.includes(i)?'on':''}`}
      onClick={()=>setBiz({...biz,openDays:biz.openDays.includes(i)?biz.openDays.filter((x:number)=>x!==i):[...biz.openDays,i]})}>{label}</button>))}</div>
     <button className="btn full" style={{marginTop:14}}>Guardar horario</button></form>
+   <h2>Seguridad · Verificación en dos pasos</h2>
+   <div className="card">
+    {sec?<>
+     <p className="small"><b>{sec.enabled?'Activada':'Desactivada'}</b> · Correo corporativo: <b>{sec.emailConfigured?'activo':'sin activar'}</b> · Este dispositivo: <b>{sec.deviceRecognized?'reconocido':'no reconocido'}</b></p>
+     <p className="muted small">{sec.emailConfigured
+       ?`Al entrar desde un dispositivo nuevo pediremos un código de 6 dígitos enviado a ${sec.maskedEmail} (caduca en 10 minutos, 5 intentos). Cambiar la contraseña o desactivar esto también pide código.`
+       :'El código por correo se activará en cuanto el correo corporativo esté activo. Mientras tanto no te bloqueamos la entrada y cada acceso queda registrado abajo.'}</p>
+     <div className="row">{sec.enabled
+       ?<button className="btn small secondary" onClick={()=>toggle2fa(false)}>Desactivar verificación</button>
+       :<button className="btn small" onClick={()=>toggle2fa(true)}>Activar verificación</button>}</div>
+     <form onSubmit={changePassword} style={{marginTop:14}}>
+      <b>Cambiar contraseña</b>
+      <label>Contraseña actual<input type="password" required value={pwForm.current} onChange={e=>setPwForm({...pwForm,current:e.target.value})} autoComplete="current-password"/></label>
+      <label>Nueva contraseña<input type="password" required minLength={8} value={pwForm.next} onChange={e=>setPwForm({...pwForm,next:e.target.value})} autoComplete="new-password"/></label>
+      {pwForm.challengeId&&<label>Código enviado a tu correo<input inputMode="numeric" maxLength={6} value={pwForm.code} onChange={e=>setPwForm({...pwForm,code:e.target.value.replace(/\D/g,'')})} placeholder="123456"/></label>}
+      <button className="btn small">{pwForm.challengeId?'Confirmar con código':'Cambiar contraseña'}</button>
+     </form>
+     {sec.audit?.length>0&&<><b style={{display:'block',marginTop:14}}>Actividad reciente</b>
+      {sec.audit.slice(0,8).map((a:any)=>(<p className="muted small" key={a.id}>{new Date(a.createdAt).toLocaleString('es-ES')} · {a.event}{a.detail?` · ${a.detail}`:''}</p>))}</>}
+    </>:<p className="muted small">Cargando seguridad…</p>}
+   </div>
    <h2>Preferencias · Apariencia</h2>
    <div className="row">{[['sistema','Sistema'],['light','Claro'],['dark','Oscuro']].map(([k,label])=>(
     <button key={k} className={`slot ${theme===k?'on':''}`} onClick={()=>applyTheme(k)}>{label}</button>))}</div>
