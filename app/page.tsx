@@ -17,7 +17,7 @@ const faqs = [
   ["¿Y si ya cojo citas por WhatsApp?", "Puedes seguir haciéndolo. Pon tu enlace de reservas en la bio de Instagram y en tu estado de WhatsApp: quien quiera, reserva solo; tú dejas de contestar lo mismo todo el día."],
   ["¿Qué pasa cuando alguien cancela?", "El hueco se ofrece a la primera persona de la lista de espera, por orden de llegada. Si no lo acepta, pasa a la siguiente. Así un hueco no se queda vacío por no haber mirado el móvil."],
   ["¿Es complicado de poner en marcha?", "Creas tu salón, añades tus servicios con precio y duración, marcas tu horario y compartes tu enlace. Está pensado para tocar los menos botones posibles, con las manos ocupadas."],
-  ["¿Cuánto cuesta? ¿Hay permanencia o comisiones?", "El precio te lo confirma MAVIA antes de empezar, sin sorpresas. La idea es sencilla: tu agenda y tus clientes son tuyos, no de un marketplace que te cobra por cada reserva."],
+  ["¿Cuánto cuesta?", "19 €/mes por salón. Sin marketplace: tu enlace, tu agenda y tus clientes son tuyos."],
   ["¿Los avisos salen solos?", "El enlace directo a WhatsApp funciona desde el primer día y el correo de confirmación está preparado para activarse con tu remitente. No te prometemos automatismos que aún no estén conectados en tu cuenta."],
 ];
 
@@ -100,6 +100,17 @@ export default function Home() {
           <div className="l-card"><h3>Barbería de barrio</h3><p>Un sillón o dos, clientela de siempre y el móvil echando humo. Tu enlace hace de recepcionista.</p></div>
           <div className="l-card"><h3>Peluquería pequeña</h3><p>Color, mechas y tiempos largos: servicios con su duración real para que la agenda no se solape.</p></div>
           <div className="l-card"><h3>Autónoma/o a domicilio o en local</h3><p>Tu horario, tus servicios y tus clientes en un solo sitio, sin depender de una plataforma de terceros.</p></div>
+        </div>
+      </section>
+
+      <section className="l-section" id="precio">
+        <h2>Un precio claro</h2>
+        <div className="l-price">
+          <p className="l-price-label">MAVIA HAIR</p>
+          <p className="l-price-amount">19 €<span>/mes por salón</span></p>
+          <p>Reservas 24/7 con tu propio enlace, agenda en el móvil, clientes con su ficha y lista de espera que rellena los huecos.</p>
+          <p className="l-price-note">Sin marketplace: tu agenda y tus clientes son tuyos.</p>
+          <a className="btn l-cta" href="/register">Crear mi salón</a>
         </div>
       </section>
 

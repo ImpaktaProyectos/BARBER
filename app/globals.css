@@ -77,3 +77,9 @@ label{font-size:14px;font-weight:600}
 .l-final p{color:#57506a;font-size:17px}
 .l-footer{text-align:center;color:#a39bb8;font-size:13px;padding:28px 0 6px;border-top:1px solid rgba(23,20,31,.08)}
 @media(max-width:560px){.l-cta{width:100%}.l-hero{padding-top:18px}}
+.l-price{max-width:520px;margin:0 auto;text-align:center;background:rgba(255,255,255,.86);border:1px solid #fff;border-radius:26px;box-shadow:0 24px 60px rgba(60,40,120,.13);padding:34px 28px}
+.l-price-label{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:800;color:#6d28d9;margin:0}
+.l-price-amount{font-size:56px;font-weight:850;letter-spacing:-.04em;margin:10px 0}
+.l-price-amount span{font-size:18px;font-weight:650;letter-spacing:0;color:#57506a}
+.l-price p{color:#57506a;line-height:1.6}
+.l-price-note{font-weight:700;color:#17141f!important}
