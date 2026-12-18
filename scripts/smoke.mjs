@@ -83,6 +83,36 @@ check('oferta registrada y cliente en estado offered', r.body.offers.some((o) =>
 r = await A(`/api/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify({ action: 'accept' }) });
 check('aceptar oferta crea la cita', r.status === 200 && r.body.appointment.clientName === 'Espera Uno' && r.body.appointment.startMin === 600 && r.body.appointment.clientEmail === 'espera-uno@example.com', JSON.stringify(r.body));
 
+
+// PWA + Web Push + reseñas
+{
+  const man = await fetch(BASE + '/manifest.webmanifest');
+  const manBody = await man.json().catch(() => ({}));
+  check('manifest PWA instalable', man.status === 200 && manBody.display === 'standalone' && manBody.icons?.length >= 2, JSON.stringify(manBody));
+  const sw = await fetch(BASE + '/sw.js');
+  check('service worker con push', sw.status === 200 && (await sw.text()).includes("addEventListener('push'"));
+  r = await pub('/api/push/config');
+  check('push config con estado honesto', r.status === 200 && typeof r.body.configured === 'boolean' && (r.body.configured ? !!r.body.publicKey : r.body.publicKey === null), JSON.stringify(r.body));
+  r = await pub('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ audience: 'panel', subscription: { endpoint: 'https://push.example/x', keys: { p256dh: 'AA', auth: 'AA' } } }) });
+  check('suscripción push inválida rechazada', r.status === 400 || r.status === 401, String(r.status));
+  const fakeSub = { endpoint: `https://push.example/${stamp}`, keys: { p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url'), auth: Buffer.alloc(16, 9).toString('base64url') } };
+  r = await A('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ audience: 'panel', subscription: fakeSub }) });
+  check('suscripción panel guardada por salón', r.status === 201 && r.body.audience === 'panel', JSON.stringify(r.body));
+  r = await A('/api/push/test', { method: 'POST', body: '{}' });
+  check('prueba push solo a dispositivos propios con estado real', r.status === 200 && typeof r.body.configured === 'boolean' && r.body.queued >= 1, JSON.stringify(r.body));
+  r = await pub('/api/push/test', { method: 'POST', body: '{}' });
+  check('prueba push sin sesión rechazada (401)', r.status === 401);
+  r = await A('/api/notifications', { method: 'PATCH', body: JSON.stringify({ reviewUrl: 'no-es-url' }) });
+  check('enlace de reseñas inválido rechazado', r.status === 400, JSON.stringify(r.body));
+  r = await A('/api/notifications', { method: 'PATCH', body: JSON.stringify({ reviewUrl: 'https://g.page/r/mavia-test/review' }) });
+  check('enlace de reseñas guardado', r.status === 200 && r.body.reviewUrl.includes('g.page'), JSON.stringify(r.body));
+  r = await A('/api/notifications');
+  const gracias = r.body.templates.find((t) => t.key === 'gracias_resena');
+  check('plantilla gracias usa {resenas} y persiste enlace', !!gracias && gracias.text.includes('{resenas}') && r.body.reviewUrl.includes('g.page') && typeof r.body.push?.configured === 'boolean', JSON.stringify({ gracias, reviewUrl: r.body.reviewUrl }));
+  r = await B('/api/notifications');
+  check('aislamiento: B no hereda reseñas de A', r.body.reviewUrl === '', JSON.stringify(r.body.reviewUrl));
+}
+
 // Páginas HTML
 for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
   const res = await fetch(BASE + path);

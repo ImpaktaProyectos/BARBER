@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import PushOptIn from '../components/PushOptIn';
 const eur=(c:number)=>{const v=c/100;return (Number.isInteger(v)?String(v):v.toFixed(2).replace('.',','))+' €';};
 const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const parse=(s:string)=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12);};
@@ -58,7 +59,8 @@ export default function PublicPage({params}:{params:{slug:string}}){
  if(done)return(<main className="pub" style={style}><div className="card success"><h2>Reserva confirmada</h2>
   <p>{done.service} en {done.business}<br/>{done.date} a las {done.time}</p>
   {done.emailStatus==='sent'&&<p className="small">Te hemos enviado la confirmación por correo.</p>}
-  <p className="small muted">Tu código privado (guárdalo):</p><p className="code">{done.code}</p></div></main>);
+  <p className="small muted">Tu código privado (guárdalo):</p><p className="code">{done.code}</p>
+  <PushOptIn audience="client" slug={params.slug} code={done.code}/></div></main>);
  return(<main className="pub" style={style}>
   {step===1&&<>
    <header className="pub-cover" style={cover?{backgroundImage:`linear-gradient(rgb(0 0 0/18%),rgb(0 0 0/42%)),url(${cover})`}:{background:salon}}>

@@ -11,6 +11,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const appt = await store.getAppointment(b.id, params.id);
   if (!appt) return err('Cita no encontrada.', 404);
   await store.setAppointmentStatus(b.id, params.id, status);
+  if (status === 'cancelled') await store.cancelPushForAppointment(params.id).catch(() => {});
 
   // Al cancelar: ofrecer el hueco al primero compatible de la lista de espera.
   let offer = null;

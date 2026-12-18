@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
+import PushOptIn from '../components/PushOptIn';
 const fmtMin=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
 const eur=(c:number)=>{const v=c/100;return (Number.isInteger(v)?String(v):v.toFixed(2).replace('.',','))+' €';};
 const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
@@ -16,12 +17,12 @@ export default function Panel(){
  const [editId,setEditId]=useState<string|null>(null);const [now,setNow]=useState(new Date());
  const [nextOpen,setNextOpen]=useState(false);const [sheet,setSheet]=useState('');
  const [form,setForm]=useState<any>({clientName:'',clientPhone:'',serviceId:'',date:localToday(),time:'10:00',durationMin:30,label:''});
- const [theme,setTheme]=useState('sistema');const [notifs,setNotifs]=useState<any[]>([]);const [ownerPhone,setOwnerPhone]=useState('');const [openNotif,setOpenNotif]=useState('');const [notifPhone,setNotifPhone]=useState('');const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
+ const [theme,setTheme]=useState('sistema');const [notifs,setNotifs]=useState<any[]>([]);const [ownerPhone,setOwnerPhone]=useState('');const [openNotif,setOpenNotif]=useState('');const [notifPhone,setNotifPhone]=useState('');const [reviewUrl,setReviewUrl]=useState('');const [pushInfo,setPushInfo]=useState<any>(null);const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),30000);setTheme(localStorage.getItem('mh-theme')||'sistema');return()=>clearInterval(t);},[]);
  const load=useCallback(async()=>{const me=await fetch('/api/auth/me');if(!me.ok){location.href='/login';return;}
   setBiz((await me.json()).business);
   const [a,w]=await Promise.all([fetch('/api/appointments').then(r=>r.json()),fetch('/api/waitlist').then(r=>r.json())]);
-  fetch('/api/notifications').then(r=>r.json()).then(n=>{setNotifs(n.templates||[]);setOwnerPhone(n.ownerPhone||'');}).catch(()=>{});setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
+  fetch('/api/notifications').then(r=>r.json()).then(n=>{setNotifs(n.templates||[]);setOwnerPhone(n.ownerPhone||'');setReviewUrl(n.reviewUrl||'');setPushInfo(n.push||null);}).catch(()=>{});setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
  useEffect(()=>{load();},[load]);
  if(!biz)return <main className="wrap"><p className="muted">Cargando tu panel…</p></main>;
  const svc=(id:string)=>services.find(s=>s.id===id);const svcName=(id:string)=>id?svc(id)?.name||'Servicio':'Bloqueo';
@@ -65,10 +66,10 @@ export default function Panel(){
  async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
  function applyTheme(t:string){setTheme(t);if(t==='sistema'){localStorage.removeItem('mh-theme');delete document.documentElement.dataset.theme;}
   else{localStorage.setItem('mh-theme',t);document.documentElement.dataset.theme=t;}}
- const fill=(text:string)=>{const a=next;const vars:any={nombre:a?.clientName||'cliente',salon:biz.name,servicio:a?svcName(a.serviceId):'tu servicio',fecha:a?a.date:today,hora:a?fmtMin(a.startMin):'',profesional:'el equipo',enlace:publicUrl};return text.replace(/\{(\w+)\}/g,(_:any,k:string)=>vars[k]??`{${k}}`);};
+ const fill=(text:string)=>{const a=next;const vars:any={nombre:a?.clientName||'cliente',salon:biz.name,servicio:a?svcName(a.serviceId):'tu servicio',fecha:a?a.date:today,hora:a?fmtMin(a.startMin):'',profesional:'el equipo',enlace:publicUrl,resenas:reviewUrl||publicUrl};return text.replace(/\{(\w+)\}/g,(_:any,k:string)=>vars[k]??`{${k}}`);};
  const saveNotifs=async(list:any[],phone:string)=>{const templates:any={};list.forEach(t=>templates[t.key]={text:t.text,enabled:t.enabled});
-  const r=await fetch('/api/notifications',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({templates,ownerPhone:phone})});
-  if(r.ok){const d=await r.json();setNotifs(d.templates||list);setMsg('Avisos guardados.');}else setMsg('No se pudieron guardar los avisos.');};
+  const r=await fetch('/api/notifications',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({templates,ownerPhone:phone,reviewUrl})});
+  const d=await r.json().catch(()=>({}));if(r.ok){setNotifs(d.templates||list);setReviewUrl(d.reviewUrl||'');setMsg('Avisos guardados.');}else setMsg(d.error||'No se pudieron guardar los avisos.');};
  const Row=({a}:any)=>(<div className="listrow"><div style={{flex:1}}><b className="nexttime">{fmtMin(a.startMin)}</b> · {a.clientName}
    <br/><span className="muted small">{svcName(a.serviceId)} · {a.endMin-a.startMin} min</span></div>
    <span className={`pill ${a.status}`}>{STATUS[a.status]}</span>
@@ -169,8 +170,21 @@ export default function Panel(){
      <button className="btn small danger" onClick={()=>offerAction(o.id,'reject')}>Rechazar</button></div>;})}
    {waitlist.map((w,i)=>(<div className="listrow" key={w.id}><div style={{flex:1}}><b>{i+1}. {w.clientName}</b>
      <br/><span className="muted small">{w.status}{w.serviceId?` · ${svcName(w.serviceId)}`:''}</span></div></div>))}
+   <h2>Configuración · Reseñas</h2>
+   <div className="card">
+    <label>Enlace de reseñas de tu salón (Google, etc.)
+     <input type="url" inputMode="url" value={reviewUrl} onChange={e=>setReviewUrl(e.target.value)} placeholder="https://g.page/r/tu-salon/review"/></label>
+    <p className="muted small">Se guarda por salón y rellena la variable {'{resenas}'} en el aviso «Gracias y reseña». Sin enlace, {'{resenas}'} usa tu página de reservas.</p>
+    {(()=>{const t=notifs.find(x=>x.key==='gracias_resena');return t?<p className="muted small">Vista previa: {fill(t.text)}</p>:null;})()}
+    <div className="row" style={{marginTop:8}}>
+     <button className="btn small" onClick={()=>saveNotifs(notifs,ownerPhone)}>Guardar enlace</button>
+     {reviewUrl&&<a className="btn small secondary" href={reviewUrl} target="_blank" rel="noreferrer">Probar enlace</a>}
+    </div>
+   </div>
    <h2>Avisos y notificaciones</h2>
-   <p className="muted small">Mensajes predeterminados editables por salón. Variables: {'{nombre} {salon} {servicio} {fecha} {hora} {profesional} {enlace}'}. Hoy se envían en un toque por WhatsApp con el mensaje ya escrito; el envío automático vía GoHighLevel / WhatsApp API está <b>sin conectar</b>.</p>
+   <PushOptIn audience="panel"/>
+   {pushInfo&&<p className="muted small">Dispositivos del panel suscritos: {pushInfo.panelDevices} · clientes suscritos: {pushInfo.clientDevices}. {pushInfo.note}</p>}
+   <p className="muted small">Mensajes predeterminados editables por salón. Variables: {'{nombre} {salon} {servicio} {fecha} {hora} {profesional} {enlace} {resenas}'}. Hoy se envían en un toque por WhatsApp con el mensaje ya escrito; el envío automático directo por la Cloud API de Meta (sin GoHighLevel) está <b>sin conectar</b> hasta dar de alta el número del salón.</p>
    <label>Tu WhatsApp (avisos al dueño)<input type="tel" value={ownerPhone} onChange={e=>setOwnerPhone(e.target.value)} placeholder="600 000 000"/></label>
    {notifs.map(t=>{const phone=t.audience==='dueno'?ownerPhone:(notifPhone||next?.clientPhone||'');const text=fill(t.text);return(
     <div className="card" key={t.key} style={{marginTop:10}}>
