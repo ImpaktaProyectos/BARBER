@@ -53,17 +53,13 @@ export default function SalonSearch() {
       )}
       <div className="finder-head">
         <label className="finder-label" htmlFor="finder-q">Encuentra tu barbería</label>
-        <p>Busca como quieras: por el <b>nombre de la barbería</b>, el <b>nombre de tu peluquero o barbero</b>, tu <b>ciudad</b> o el <b>servicio</b> que necesitas.</p>
+        <p>Escribe la <b>ubicación</b>, el <b>nombre del barbero</b>, el <b>salón</b> o el <b>servicio</b> que buscas.</p>
       </div>
       <div className="finder-box">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id="finder-q" value={q} onChange={(e) => search(e.target.value)} placeholder="Ej. Barbería Norte, Roberto, Cuenca o corte…"
+        <input id="finder-q" value={q} onChange={(e) => search(e.target.value)} placeholder="Ubicación, barbero, salón o servicio…"
           autoComplete="off" enterKeyHint="search" aria-describedby="finder-help" />
         {q && <button type="button" className="finder-clear" aria-label="Borrar búsqueda" onClick={() => search('')}>×</button>}
-      </div>
-      <div className="finder-chips" id="finder-help" aria-label="Ejemplos de búsqueda">
-        {[['Nombre del salón','barbería'],['Peluquero','Roberto'],['Ciudad','Cuenca'],['Corte','corte'],['Barba','barba'],['Tinte','tinte']].map(([label,v])=>(
-          <button key={label} type="button" onClick={() => search(v)}>{label}</button>))}
       </div>
       <p className="muted small finder-note">Sin crear cuenta: elige tu salón, el servicio y la hora. Solo te pedimos nombre y teléfono al confirmar.</p>
       {busy && <p className="muted small" role="status">Buscando salones…</p>}
@@ -71,7 +67,6 @@ export default function SalonSearch() {
         <div className="finder-empty" role="status">
           <b>No encontramos salones con «{q}» todavía</b>
           <p>Prueba solo con el nombre de tu peluquero, tu ciudad o un servicio como «corte». Si tu barbería te dio su enlace directo, ábrelo y guárdalo en tu pantalla de inicio.</p>
-          <div className="finder-chips">{['corte','barba','tinte'].map(v=><button key={v} type="button" onClick={()=>search(v)}>Buscar {v}</button>)}</div>
         </div>
       )}
       {results && results.length > 0 && (

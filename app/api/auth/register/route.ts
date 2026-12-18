@@ -15,6 +15,8 @@ export async function POST(req: Request) {
     id: uid(), name: name.trim(), slug, email: email.toLowerCase().trim(),
     passwordHash: hashPassword(password), openHour: 10, closeHour: 20, openDays: [1, 2, 3, 4, 5, 6],
     createdAt: new Date().toISOString(),
+    // Smoke/pruebas nunca contaminan el buscador público
+    isTest: req.headers.get('x-mavia-smoke') === '1' || /@(test|example|demo|smoke)\./.test(email.toLowerCase()),
   });
   // Servicio inicial editable, para que la página pública no nazca vacía
   await store.createService({ id: uid(), businessId: b.id, name: 'Corte', priceCents: 1500, durationMin: 30, featured: true, offerPriceCents: null, active: true });

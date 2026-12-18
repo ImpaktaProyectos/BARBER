@@ -5,7 +5,7 @@ function check(name, cond, extra = '') { if (cond) { pass++; console.log(`  OK  
 function jar() {
   let cookie = '';
   return async (path, opts = {}) => {
-    const r = await fetch(BASE + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) } });
+    const r = await fetch(BASE + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-mavia-smoke': '1', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) } });
     const set = r.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
     let body = {}; try { body = await r.json(); } catch {}
@@ -192,5 +192,6 @@ for (const path of ['/', '/login', '/register', `/a-${stamp}`]) {
   check(`GET ${path} -> 200`, res.status === 200, String(res.status));
 }
 
+{ const sr=await pub('/api/public/search?q=corte'); check('buscador sin salones de prueba/smoke', sr.status===200 && !sr.body.results.some(x=>x.slug===`a-${stamp}`||x.slug===`b-${stamp}`), JSON.stringify(sr.body.results?.map(x=>x.slug))); }
 console.log(`\nRESULTADO: ${pass} OK, ${fail} fallos`);
 process.exit(fail ? 1 : 0);

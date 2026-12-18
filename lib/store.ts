@@ -7,7 +7,7 @@ import crypto from 'crypto';
 // - Archivo JSON local si no existe        -> solo desarrollo/prueba.
 //   En Vercel sin DATABASE_URL el filesystem es efímero: los datos se pierden.
 
-export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null; notifications?: any; ownerPhone?: string|null; reviewUrl?: string|null; twoFactorEnabled?: boolean|null; ownerName?: string|null; professionals?: string[]|null };
+export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null; notifications?: any; ownerPhone?: string|null; reviewUrl?: string|null; twoFactorEnabled?: boolean|null; ownerName?: string|null; professionals?: string[]|null; isTest?: boolean|null };
 export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean; photoUrl?: string|null };
 export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; clientEmail?: string | null; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
 export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; clientEmail?: string | null; preferredDate: string | null; status: string; createdAt: string };
@@ -49,6 +49,7 @@ async function db() {
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS two_factor_enabled BOOLEAN;
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS owner_name TEXT;
         ALTER TABLE businesses ADD COLUMN IF NOT EXISTS professionals TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT false;
         CREATE TABLE IF NOT EXISTS auth_challenges (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, purpose TEXT NOT NULL, code_hash TEXT NOT NULL, attempts INT NOT NULL DEFAULT 0, max_attempts INT NOT NULL DEFAULT 5, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), ip_hash TEXT);
         CREATE INDEX IF NOT EXISTS idx_auth_ch_biz ON auth_challenges(business_id, purpose, created_at);
         CREATE TABLE IF NOT EXISTS auth_audit (id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT, ip_hash TEXT, user_agent TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -66,7 +67,7 @@ async function db() {
   await schemaReady;
   return pool;
 }
-const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null, notifications: r.notifications ? JSON.parse(r.notifications) : null, ownerPhone: r.owner_phone ?? null, reviewUrl: r.review_url ?? null, twoFactorEnabled: r.two_factor_enabled ?? null, ownerName: r.owner_name ?? null, professionals: r.professionals ? JSON.parse(r.professionals) : null });
+const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null, notifications: r.notifications ? JSON.parse(r.notifications) : null, ownerPhone: r.owner_phone ?? null, reviewUrl: r.review_url ?? null, twoFactorEnabled: r.two_factor_enabled ?? null, ownerName: r.owner_name ?? null, professionals: r.professionals ? JSON.parse(r.professionals) : null, isTest: r.is_test ?? null });
 const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active, photoUrl: r.photo_url ?? null });
 const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
 const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
@@ -111,8 +112,8 @@ export const store = {
   async createBusiness(b: Business) {
     if (storageMode() === 'postgres') {
       const p = await db();
-      await p.query('INSERT INTO businesses(id,name,slug,email,password_hash,open_hour,close_hour,open_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-        [b.id, b.name, b.slug, b.email, b.passwordHash, b.openHour, b.closeHour, JSON.stringify(b.openDays)]);
+      await p.query('INSERT INTO businesses(id,name,slug,email,password_hash,open_hour,close_hour,open_days,is_test) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [b.id, b.name, b.slug, b.email, b.passwordHash, b.openHour, b.closeHour, JSON.stringify(b.openDays), !!b.isTest]);
     } else { const d = await readDb(); d.businesses.push(b); await writeDb(d); }
     return b;
   },
@@ -236,7 +237,7 @@ export const store = {
     return (await readDb()).waQueue.filter((q) => q.businessId === businessId).sort((a,b)=>b.sendAt.localeCompare(a.sendAt)).slice(0,50);
   },
 
-  async updateBranding(id: string, patch: { themeColor?: string|null; address?: string|null; coverUrl?: string|null; ownerName?: string|null; professionals?: string[]|null }) {
+  async updateBranding(id: string, patch: { themeColor?: string|null; address?: string|null; coverUrl?: string|null; ownerName?: string|null; professionals?: string[]|null; isTest?: boolean|null }) {
     if (storageMode() === 'postgres') { const p = await db();
       await p.query('UPDATE businesses SET theme_color=COALESCE($2,theme_color),address=COALESCE($3,address),cover_url=COALESCE($4,cover_url),owner_name=$5,professionals=$6 WHERE id=$1',
         [id, patch.themeColor ?? null, patch.address ?? null, patch.coverUrl ?? null, patch.ownerName ?? null, patch.professionals ? JSON.stringify(patch.professionals) : null]); }
@@ -345,3 +346,14 @@ export const store = {
   },
 
 };
+
+// Solo barberías reales en el buscador público: fuera cuentas de prueba/demo/smoke.
+// No borra nada: las oculta. Heurística para las creadas antes del flag isTest.
+export function isTestBusiness(b: Business): boolean {
+  if (b.isTest) return true;
+  const email = (b.email || '').toLowerCase(), slug = (b.slug || '').toLowerCase(), name = (b.name || '').toLowerCase();
+  if (/@(test|example|demo|smoke)\./.test(email) || email.endsWith('@test.es')) return true;
+  if (/^(a|b|demo|test|smoke|prueba)-[a-z0-9]{5,}$/.test(slug)) return true;
+  if (/\b(demo|smoke|prueba|test)\b/.test(name) || /^barber[ií]a [ab] [a-z0-9]{5,}$/.test(name)) return true;
+  return false;
+}

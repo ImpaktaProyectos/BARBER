@@ -1,5 +1,5 @@
 import { json } from '@/lib/helpers';
-import { store } from '@/lib/store';
+import { store, isTestBusiness } from '@/lib/store';
 export const dynamic = 'force-dynamic';
 const norm = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 export async function GET(req: Request) {
@@ -9,6 +9,7 @@ export async function GET(req: Request) {
   const businesses = await store.listBusinesses();
   const scored: any[] = [];
   for (const b of businesses) {
+    if (isTestBusiness(b)) continue; // solo barberías reales
     const services = await store.listServices(b.id, true);
     if (!services.length) continue;
     const pros = [...new Set([...(b.professionals || []), ...(b.ownerName ? [b.ownerName] : [])])];
