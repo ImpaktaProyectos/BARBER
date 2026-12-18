@@ -17,7 +17,7 @@ const faqs = [
   ["¿Y si ya cojo citas por WhatsApp?", "Puedes seguir haciéndolo. Pon tu enlace de reservas en la bio de Instagram y en tu estado de WhatsApp: quien quiera, reserva solo; tú dejas de contestar lo mismo todo el día."],
   ["¿Qué pasa cuando alguien cancela?", "El hueco se ofrece a la primera persona de la lista de espera, por orden de llegada. Si no lo acepta, pasa a la siguiente. Así un hueco no se queda vacío por no haber mirado el móvil."],
   ["¿Es complicado de poner en marcha?", "Creas tu salón, añades tus servicios con precio y duración, marcas tu horario y compartes tu enlace. Está pensado para tocar los menos botones posibles, con las manos ocupadas."],
-  ["¿Cuánto cuesta?", "19 €/mes por salón. Sin marketplace: tu enlace, tu agenda y tus clientes son tuyos."],
+  ["¿Cuánto cuesta?", "23 €/mes por salón, IVA incluido. Sin marketplace: tu enlace, tu agenda y tus clientes son tuyos."],
   ["¿Los avisos salen solos?", "El enlace directo a WhatsApp funciona desde el primer día y el correo de confirmación está preparado para activarse con tu remitente. No te prometemos automatismos que aún no estén conectados en tu cuenta."],
 ];
 
@@ -107,7 +107,7 @@ export default function Home() {
         <h2>Un precio claro</h2>
         <div className="l-price">
           <p className="l-price-label">MAVIA HAIR</p>
-          <p className="l-price-amount">19 €<span>/mes por salón</span></p>
+          <p className="l-price-amount">23 €<span>/mes por salón · IVA incluido</span></p>
           <p>Reservas 24/7 con tu propio enlace, agenda en el móvil, clientes con su ficha y lista de espera que rellena los huecos.</p>
           <p className="l-price-note">Sin marketplace: tu agenda y tus clientes son tuyos.</p>
           <a className="btn l-cta" href="/register">Crear mi salón</a>
