@@ -19,6 +19,7 @@ export default function Panel() {
   const [svcForm, setSvcForm] = useState<any>({ name: '', price: '', durationMin: 30, featured: false, offerPrice: '' });
   const [editId, setEditId] = useState<string | null>(null);
   const [now, setNow] = useState(new Date());
+  const [nextOpen, setNextOpen] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
 
   const load = useCallback(async () => {
@@ -111,26 +112,30 @@ export default function Panel() {
       </nav>
 
       {tab === 'hoy' && <>
-        <h2>Siguiente cliente</h2>
         {next ? (
-          <div className="card" style={{ padding: 18 }}>
-            <div className="row" style={{ alignItems: 'flex-start' }}>
-              <div>
-                <b style={{ fontSize: 22 }}>{next.clientName}</b>
-                <br /><span className="muted">{next.date === today() ? 'Hoy' : next.date} a las {fmtMin(next.startMin)}{minsToNext !== null ? (minsToNext > 0 ? ` · en ${minsToNext} min` : ' · ahora') : ''}</span>
-                <br /><span className="muted small">{svcName(next.serviceId)}{nextSvc ? ` · ${eur(nextSvc.offerPriceCents ?? nextSvc.priceCents)} · ${nextSvc.durationMin} min` : ''} · código {next.code}</span>
+          <div className="card" style={{ padding: 14 }}>
+            <button type="button" aria-expanded={nextOpen} onClick={() => setNextOpen(!nextOpen)}
+              style={{ width: '100%', background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
+              <span className="row" style={{ alignItems: 'center' }}>
+                <span><b>Siguiente: {next.clientName}</b> · {next.date === today() ? 'hoy' : next.date} {fmtMin(next.startMin)}{minsToNext !== null ? (minsToNext > 0 ? ` · en ${minsToNext} min` : ' · ahora') : ''} · {svcName(next.serviceId)}</span>
+                <span className="pill" style={{ flex: 'none' }}>{nextOpen ? 'Plegar ▴' : 'Detalle ▾'}</span>
+              </span>
+            </button>
+            {nextOpen && <>
+              <p className="muted small" style={{ margin: '10px 0 0' }}>
+                {svcName(next.serviceId)}{nextSvc ? ` · ${eur(nextSvc.offerPriceCents ?? nextSvc.priceCents)} · ${nextSvc.durationMin} min` : ''} · código {next.code}
                 <br /><a href={`tel:${next.clientPhone}`}>{next.clientPhone}</a>
-                {next.clientEmail && <><br /><a className="small" href={`mailto:${next.clientEmail}`}>{next.clientEmail}</a></>}
-                {afterNext && <><br /><span className="muted small">Después: {afterNext.clientName} · {afterNext.date === today() ? fmtMin(afterNext.startMin) : `${afterNext.date} ${fmtMin(afterNext.startMin)}`}</span></>}
+                {next.clientEmail && <><br /><a href={`mailto:${next.clientEmail}`}>{next.clientEmail}</a></>}
+                {afterNext && <><br />Después: {afterNext.clientName} · {afterNext.date === today() ? fmtMin(afterNext.startMin) : `${afterNext.date} ${fmtMin(afterNext.startMin)}`}</>}
+              </p>
+              <div className="row" style={{ marginTop: 12 }}>
+                <a className="btn small secondary" href={`tel:${next.clientPhone}`}>Llamar</a>
+                <a className="btn small secondary" target="_blank" href={`https://wa.me/${waPhone(next.clientPhone)}?text=${encodeURIComponent(`Hola ${next.clientName}, te esperamos en ${biz.name} ${next.date === today() ? 'hoy' : 'el ' + next.date} a las ${fmtMin(next.startMin)}.`)}`}>WhatsApp</a>
+                <button className="btn small ok" onClick={() => setStatus(next.id, 'done')}>Terminó · cobrar</button>
               </div>
-            </div>
-            <div className="row" style={{ marginTop: 12 }}>
-              <a className="btn small secondary" href={`tel:${next.clientPhone}`}>Llamar</a>
-              <a className="btn small secondary" target="_blank" href={`https://wa.me/${waPhone(next.clientPhone)}?text=${encodeURIComponent(`Hola ${next.clientName}, te esperamos en ${biz.name} ${next.date === today() ? 'hoy' : 'el ' + next.date} a las ${fmtMin(next.startMin)}.`)}`}>WhatsApp</a>
-              <button className="btn small ok" onClick={() => setStatus(next.id, 'done')}>Terminó · cobrar</button>
-            </div>
+            </>}
           </div>
-        ) : <p className="muted">No hay próximos clientes. Comparte tu enlace para recibir reservas.</p>}
+        ) : <p className="muted">Sin próximos clientes. Comparte tu enlace para recibir reservas.</p>}
         <div className="grid">
           <div className="card stat"><b>{inRange(today(), today())}</b><span className="muted small">citas hoy</span></div>
           <div className="card stat"><b>{inRange(iso(monday), iso(sunday))}</b><span className="muted small">esta semana</span></div>

@@ -12,7 +12,7 @@ Stack: Next.js 14 (App Router) + TypeScript. Sin dependencias de UI.
   login/logout con cookie httpOnly firmada con `AUTH_SECRET`.
 - Aislamiento por negocio: el servidor filtra siempre por el `business_id`
   de la sesión; un negocio no ve ni toca datos de otro.
-- Panel: Hoy con tarjeta de siguiente cliente según la hora (nombre, hora y
+- Panel: Hoy con tarjeta plegable de siguiente cliente según la hora (resumen compacto, detalle al desplegar) (nombre, hora y
   cuánto falta, servicio/precio, teléfono `tel:`, WhatsApp `wa.me`, sin aviso
   de retraso ni «ha llegado») + contadores hoy/semana/mes, Agenda por día
   (estados terminó / cancelar), Servicios (crear/editar, precio,
