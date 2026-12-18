@@ -1,223 +1,182 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
-
-const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const eur = (c: number) => (c / 100).toFixed(2).replace('.', ',') + ' €';
-const today = () => new Date().toISOString().slice(0, 10);
-const STATUS: any = { booked: 'Reservada', done: 'Terminó', cancelled: 'Cancelada' };
-const DAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
-
-export default function Panel() {
-  const [biz, setBiz] = useState<any>(null);
-  const [tab, setTab] = useState('hoy');
-  const [appts, setAppts] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
-  const [waitlist, setWaitlist] = useState<any[]>([]);
-  const [offers, setOffers] = useState<any[]>([]);
-  const [date, setDate] = useState(today());
-  const [msg, setMsg] = useState('');
-  const [svcForm, setSvcForm] = useState<any>({ name: '', price: '', durationMin: 30, featured: false, offerPrice: '' });
-  const [editId, setEditId] = useState<string | null>(null);
-  const [now, setNow] = useState(new Date());
-  const [nextOpen, setNextOpen] = useState(false);
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
-
-  const load = useCallback(async () => {
-    const me = await fetch('/api/auth/me');
-    if (!me.ok) { location.href = '/login'; return; }
-    setBiz((await me.json()).business);
-    const [a, w] = await Promise.all([fetch('/api/appointments').then((r) => r.json()), fetch('/api/waitlist').then((r) => r.json())]);
-    setAppts(a.appointments || []); setServices(a.services || []);
-    setWaitlist(w.waitlist || []); setOffers(w.offers || []);
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  if (!biz) return <main className="wrap"><p className="muted">Cargando tu panel…</p></main>;
-  const svcName = (id: string) => services.find((s) => s.id === id)?.name || 'Servicio';
-  const active = appts.filter((a) => a.status !== 'cancelled');
-  const inRange = (from: string, to: string) => active.filter((a) => a.date >= from && a.date <= to).length;
-  const d = new Date(); const dow = (d.getDay() + 6) % 7;
-  const monday = new Date(d); monday.setDate(d.getDate() - dow);
-  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
-  const iso = (x: Date) => x.toISOString().slice(0, 10);
-  const publicUrl = typeof location !== 'undefined' ? `${location.origin}/${biz.slug}` : `/${biz.slug}`;
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const upcoming = active.filter((a) => a.status !== 'done' && (a.date > today() || (a.date === today() && a.endMin > nowMin)))
-    .sort((x, y) => x.date.localeCompare(y.date) || x.startMin - y.startMin);
-  const next = upcoming[0] || null;
-  const afterNext = upcoming[1] || null;
-  const nextSvc = next ? services.find((x) => x.id === next.serviceId) : null;
-  const minsToNext = next ? (next.date === today() ? next.startMin - nowMin : null) : null;
-  const waPhone = (ph: string) => { const dgt = (ph || '').replace(/\D/g, ''); return dgt.length === 9 ? '34' + dgt : dgt; };
-
-  async function setStatus(id: string, status: string) {
-    const r = await fetch(`/api/appointments/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
-    const data = await r.json();
-    if (data.offer) setMsg(`Hueco ofrecido a ${data.offer.clientName} (${data.offer.date} ${data.offer.time}). Aviso WhatsApp asistido (sin GHL)${data.offer.emailStatus === 'sent' ? ' y correo enviado' : data.offer.emailStatus ? `; correo: ${data.offer.emailStatus}` : ''}.`);
-    else setMsg('');
-    load();
-  }
-  async function saveService(e: any) {
-    e.preventDefault();
-    const url = editId ? `/api/services/${editId}` : '/api/services';
-    await fetch(url, { method: editId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(svcForm) });
-    setSvcForm({ name: '', price: '', durationMin: 30, featured: false, offerPrice: '' }); setEditId(null); load();
-  }
-  async function offerAction(id: string, action: string) {
-    const r = await fetch(`/api/offers/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
-    const data = await r.json();
-    setMsg(r.ok ? (action === 'accept' ? 'Cita creada para el cliente de la lista de espera.' : 'Oferta rechazada; el cliente vuelve a la cola.') : data.error);
-    load();
-  }
-  async function saveHours(e: any) {
-    e.preventDefault();
-    await fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ openHour: biz.openHour, closeHour: biz.closeHour, openDays: biz.openDays }) });
-    setMsg('Horario guardado.'); load();
-  }
-
-  const ApptRow = ({ a }: any) => (
-    <div className="card" style={{ padding: 14 }}>
-      <div className="row" style={{ alignItems: 'flex-start' }}>
-        <div><b>{fmtMin(a.startMin)}</b> · {a.clientName}<br /><span className="muted small">{svcName(a.serviceId)} · {a.clientPhone} · código {a.code}</span></div>
-        <span className={`pill ${a.status}`} style={{ flex: 'none' }}>{STATUS[a.status]}</span>
-      </div>
-      {a.status !== 'cancelled' && a.status !== 'done' && (
-        <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn small ok" onClick={() => setStatus(a.id, 'done')}>Terminó</button>
-          <button className="btn small danger" onClick={() => setStatus(a.id, 'cancelled')}>Cancelar</button>
-        </div>
-      )}
-    </div>
-  );
-
-  return (
-    <main className="wrap">
-      <div className="row"><div className="logo">MAVIA HAIR</div>
-        <button className="btn small secondary" style={{ flex: 'none' }} onClick={async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/'; }}>Salir</button>
-      </div>
-      <h1 style={{ fontSize: 30 }}>{biz.name}</h1>
-      <div className="card">
-        <b>Tu enlace de reservas</b>
-        <p className="small" style={{ wordBreak: 'break-all' }}>{publicUrl}</p>
-        <div className="row">
-          <button className="btn small" onClick={() => { navigator.clipboard?.writeText(publicUrl); setMsg('Enlace copiado.'); }}>Copiar enlace</button>
-          <a className="btn small secondary" href={`/${biz.slug}`} target="_blank">Ver página</a>
-        </div>
-      </div>
-      {msg && <div className="success">{msg}</div>}
-      <nav className="tabs">
-        {[['hoy', 'Hoy'], ['agenda', 'Agenda'], ['servicios', 'Servicios'], ['espera', `Lista de espera (${waitlist.filter((w) => w.status === 'waiting').length})`], ['ajustes', 'Horario']].map(([k, label]) => (
-          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </nav>
-
-      {tab === 'hoy' && <>
-        {next ? (
-          <div className="card" style={{ padding: 14 }}>
-            <button type="button" aria-expanded={nextOpen} onClick={() => setNextOpen(!nextOpen)}
-              style={{ width: '100%', background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
-              <span className="row" style={{ alignItems: 'center' }}>
-                <span><b>Siguiente: {next.clientName}</b> · {next.date === today() ? 'hoy' : next.date} {fmtMin(next.startMin)}{minsToNext !== null ? (minsToNext > 0 ? ` · en ${minsToNext} min` : ' · ahora') : ''} · {svcName(next.serviceId)}</span>
-                <span className="pill" style={{ flex: 'none' }}>{nextOpen ? 'Plegar ▴' : 'Detalle ▾'}</span>
-              </span>
-            </button>
-            {nextOpen && <>
-              <p className="muted small" style={{ margin: '10px 0 0' }}>
-                {svcName(next.serviceId)}{nextSvc ? ` · ${eur(nextSvc.offerPriceCents ?? nextSvc.priceCents)} · ${nextSvc.durationMin} min` : ''} · código {next.code}
-                <br /><a href={`tel:${next.clientPhone}`}>{next.clientPhone}</a>
-                {next.clientEmail && <><br /><a href={`mailto:${next.clientEmail}`}>{next.clientEmail}</a></>}
-                {afterNext && <><br />Después: {afterNext.clientName} · {afterNext.date === today() ? fmtMin(afterNext.startMin) : `${afterNext.date} ${fmtMin(afterNext.startMin)}`}</>}
-              </p>
-              <div className="row" style={{ marginTop: 12 }}>
-                <a className="btn small secondary" href={`tel:${next.clientPhone}`}>Llamar</a>
-                <a className="btn small secondary" target="_blank" href={`https://wa.me/${waPhone(next.clientPhone)}?text=${encodeURIComponent(`Hola ${next.clientName}, te esperamos en ${biz.name} ${next.date === today() ? 'hoy' : 'el ' + next.date} a las ${fmtMin(next.startMin)}.`)}`}>WhatsApp</a>
-                <button className="btn small ok" onClick={() => setStatus(next.id, 'done')}>Terminó · cobrar</button>
-              </div>
-            </>}
-          </div>
-        ) : <p className="muted">Sin próximos clientes. Comparte tu enlace para recibir reservas.</p>}
-        <div className="grid">
-          <div className="card stat"><b>{inRange(today(), today())}</b><span className="muted small">citas hoy</span></div>
-          <div className="card stat"><b>{inRange(iso(monday), iso(sunday))}</b><span className="muted small">esta semana</span></div>
-          <div className="card stat"><b>{inRange(today().slice(0, 8) + '01', today().slice(0, 8) + '31')}</b><span className="muted small">este mes</span></div>
-        </div>
-        <h2>Citas de hoy</h2>
-        {appts.filter((a) => a.date === today()).length === 0 && <p className="muted">Sin citas hoy. Comparte tu enlace para recibir reservas.</p>}
-        {appts.filter((a) => a.date === today()).map((a) => <ApptRow key={a.id} a={a} />)}
-      </>}
-
-      {tab === 'agenda' && <>
-        <label>Día<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        {appts.filter((a) => a.date === date).length === 0 && <p className="muted">Sin citas ese día.</p>}
-        {appts.filter((a) => a.date === date).map((a) => <ApptRow key={a.id} a={a} />)}
-      </>}
-
-      {tab === 'servicios' && <>
-        {services.map((s) => (
-          <div className="card" key={s.id} style={{ padding: 14 }}>
-            <div className="row"><div><b>{s.name}</b> {s.featured && <span className="pill">Destacado</span>} {!s.active && <span className="pill cancelled">Oculto</span>}
-              <br /><span className="muted small">{s.durationMin} min</span></div>
-              <div className="price" style={{ flex: 'none' }}>{s.offerPriceCents != null && <span className="strike">{eur(s.priceCents)}</span>}{eur(s.offerPriceCents ?? s.priceCents)}</div></div>
-            <button className="btn small secondary" style={{ marginTop: 8 }} onClick={() => { setEditId(s.id); setSvcForm({ name: s.name, price: s.priceCents / 100, durationMin: s.durationMin, featured: s.featured, offerPrice: s.offerPriceCents != null ? s.offerPriceCents / 100 : '', active: s.active }); }}>Editar</button>
-          </div>
-        ))}
-        <form className="card" onSubmit={saveService}>
-          <h2>{editId ? 'Editar servicio' : 'Nuevo servicio'}</h2>
-          <label>Nombre<input required value={svcForm.name} onChange={(e) => setSvcForm({ ...svcForm, name: e.target.value })} /></label>
-          <div className="row">
-            <label>Precio €<input type="number" step="0.5" min="0" value={svcForm.price} onChange={(e) => setSvcForm({ ...svcForm, price: e.target.value })} /></label>
-            <label>Duración min<input type="number" min="5" step="5" value={svcForm.durationMin} onChange={(e) => setSvcForm({ ...svcForm, durationMin: e.target.value })} /></label>
-            <label>Oferta € (opcional)<input type="number" step="0.5" min="0" value={svcForm.offerPrice} onChange={(e) => setSvcForm({ ...svcForm, offerPrice: e.target.value })} /></label>
-          </div>
-          <label className="small"><input type="checkbox" style={{ width: 'auto' }} checked={svcForm.featured} onChange={(e) => setSvcForm({ ...svcForm, featured: e.target.checked })} /> Destacar</label>
-          {editId && <label className="small" style={{ marginLeft: 14 }}><input type="checkbox" style={{ width: 'auto' }} checked={svcForm.active !== false} onChange={(e) => setSvcForm({ ...svcForm, active: e.target.checked })} /> Visible</label>}
-          <button className="btn full" style={{ marginTop: 10 }}>{editId ? 'Guardar cambios' : 'Añadir servicio'}</button>
-        </form>
-      </>}
-
-      {tab === 'espera' && <>
-        <h2>Ofertas de hueco</h2>
-        <p className="muted small">Al cancelar una cita, el hueco se ofrece automáticamente al primero compatible. El aviso por WhatsApp queda asistido (pendiente conexión GHL): usa el botón para abrir WhatsApp con el mensaje listo.</p>
-        {offers.length === 0 && <p className="muted">Aún no hay ofertas.</p>}
-        {offers.map((o) => {
-          const w = waitlist.find((x) => x.id === o.waitlistId);
-          const text = encodeURIComponent(`Hola ${w?.clientName || ''}, se ha liberado un hueco en ${biz.name} el ${o.date} a las ${fmtMin(o.startMin)}. ¿Te viene bien?`);
-          const phone = (w?.clientPhone || '').replace(/\D/g, '');
-          return <div className="card" key={o.id} style={{ padding: 14 }}>
-            <b>{w?.clientName || 'Cliente'}</b> · {o.date} {fmtMin(o.startMin)} <span className="pill offer">{o.status}</span>
-            <br /><span className="muted small">Caduca {new Date(o.expiresAt).toLocaleString('es-ES')} · {w?.clientPhone}</span>
-            {o.status === 'pending' && <div className="row" style={{ marginTop: 10 }}>
-              <a className="btn small secondary" target="_blank" href={`https://wa.me/${phone}?text=${text}`}>Avisar por WhatsApp</a>
-              <button className="btn small ok" onClick={() => offerAction(o.id, 'accept')}>Confirmar cita</button>
-              <button className="btn small danger" onClick={() => offerAction(o.id, 'reject')}>Rechazar</button>
-            </div>}
-          </div>;
-        })}
-        <h2>Cola por orden de llegada</h2>
-        {waitlist.length === 0 && <p className="muted">Nadie en espera.</p>}
-        {waitlist.map((w, i) => (
-          <div className="card" key={w.id} style={{ padding: 14 }}>
-            <b>{i + 1}. {w.clientName}</b> <span className="pill">{w.status}</span>
-            <br /><span className="muted small">{w.clientPhone}{w.clientEmail ? ` · ${w.clientEmail}` : ''}{w.serviceId ? ` · ${svcName(w.serviceId)}` : ''}{w.preferredDate ? ` · prefiere ${w.preferredDate}` : ''}</span>
-          </div>
-        ))}
-      </>}
-
-      {tab === 'ajustes' && (
-        <form className="card" onSubmit={saveHours}>
-          <h2>Horario de reservas</h2>
-          <div className="row">
-            <label>Abre a las<input type="number" min="0" max="23" value={biz.openHour} onChange={(e) => setBiz({ ...biz, openHour: Number(e.target.value) })} /></label>
-            <label>Cierra a las<input type="number" min="1" max="24" value={biz.closeHour} onChange={(e) => setBiz({ ...biz, closeHour: Number(e.target.value) })} /></label>
-          </div>
-          <p className="small muted">Días abiertos</p>
-          <div className="row">{DAYS.map((label, i) => (
-            <button type="button" key={i} className={`slot ${biz.openDays.includes(i) ? 'on' : ''}`}
-              onClick={() => setBiz({ ...biz, openDays: biz.openDays.includes(i) ? biz.openDays.filter((x: number) => x !== i) : [...biz.openDays, i] })}>{label}</button>
-          ))}</div>
-          <button className="btn full" style={{ marginTop: 14 }}>Guardar horario</button>
-        </form>
-      )}
-    </main>
-  );
+const fmtMin=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const eur=(c:number)=>{const v=c/100;return (Number.isInteger(v)?String(v):v.toFixed(2).replace('.',','))+' €';};
+const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const STATUS:any={booked:'Reservada',done:'Finalizada',cancelled:'Cancelada',blocked:'Bloqueo'};
+const DAYS=['D','L','M','X','J','V','S'];
+const I=({d}:{d:string})=>(<svg viewBox="0 0 24 24" aria-hidden="true"><path d={d}/></svg>);
+const NAV=[['hoy','Hoy','M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z'],['agenda','Agenda','M5 5h14v16H5zM5 10h14M8 3v4M16 3v4'],['clientes','Clientes','M16 19c0-2-1.8-3-4-3s-4 1-4 3M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M19 19c0-1.6-1-2.6-2.5-3M17.5 4.5a3.5 3.5 0 0 1 0 6.5'],['servicios','Servicios','M6 6l12 12M18 6L6 18M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],['mas','Más','M5 12h.01M12 12h.01M19 12h.01']];
+export default function Panel(){
+ const [biz,setBiz]=useState<any>(null);const [tab,setTab]=useState('hoy');
+ const [appts,setAppts]=useState<any[]>([]);const [services,setServices]=useState<any[]>([]);
+ const [waitlist,setWaitlist]=useState<any[]>([]);const [offers,setOffers]=useState<any[]>([]);
+ const [date,setDate]=useState(localToday());const [msg,setMsg]=useState('');
+ const [svcForm,setSvcForm]=useState<any>({name:'',price:'',durationMin:30,featured:false,offerPrice:''});
+ const [editId,setEditId]=useState<string|null>(null);const [now,setNow]=useState(new Date());
+ const [nextOpen,setNextOpen]=useState(false);const [sheet,setSheet]=useState('');
+ const [form,setForm]=useState<any>({clientName:'',clientPhone:'',serviceId:'',date:localToday(),time:'10:00',durationMin:30,label:''});
+ const [theme,setTheme]=useState('sistema');const [metric,setMetric]=useState('');const [q,setQ]=useState('');const [agendaView,setAgendaView]=useState('dia');
+ useEffect(()=>{const t=setInterval(()=>setNow(new Date()),30000);setTheme(localStorage.getItem('mh-theme')||'sistema');return()=>clearInterval(t);},[]);
+ const load=useCallback(async()=>{const me=await fetch('/api/auth/me');if(!me.ok){location.href='/login';return;}
+  setBiz((await me.json()).business);
+  const [a,w]=await Promise.all([fetch('/api/appointments').then(r=>r.json()),fetch('/api/waitlist').then(r=>r.json())]);
+  setAppts(a.appointments||[]);setServices(a.services||[]);setWaitlist(w.waitlist||[]);setOffers(w.offers||[]);},[]);
+ useEffect(()=>{load();},[load]);
+ if(!biz)return <main className="wrap"><p className="muted">Cargando tu panel…</p></main>;
+ const svc=(id:string)=>services.find(s=>s.id===id);const svcName=(id:string)=>id?svc(id)?.name||'Servicio':'Bloqueo';
+ const today=localToday();const nowMin=now.getHours()*60+now.getMinutes();
+ const dayAppts=appts.filter(a=>a.date===today&&a.status!=='cancelled').sort((x,y)=>x.startMin-y.startMin);
+ const real=dayAppts.filter(a=>a.status!=='blocked');
+ // Próxima = futura o en curso por hora, nunca cobrar una futura
+ const upcoming=appts.filter(a=>a.status==='booked'&&(a.date>today||(a.date===today&&a.endMin>nowMin))).sort((x,y)=>x.date.localeCompare(y.date)||x.startMin-y.startMin);
+ const next=upcoming[0]||null;const inCourse=!!next&&next.date===today&&next.startMin<=nowMin&&nowMin<next.endMin;
+ const minsTo=next&&next.date===today?next.startMin-nowMin:null;
+ const rel=!next?'':inCourse?'En curso':minsTo!==null&&minsTo>0&&minsTo<=120?`En ${minsTo} min`:next.date===today?`Hoy, ${fmtMin(next.startMin)}`:next.date;
+ const priceOf=(a:any)=>{const s=svc(a.serviceId);return s?(s.offerPriceCents??s.priceCents):0;};
+ const cobrado=real.filter(a=>a.status==='done').reduce((t,a)=>t+priceOf(a),0);
+ const previsto=real.reduce((t,a)=>t+priceOf(a),0);
+ const openMin=biz.openDays.includes(now.getDay())?(biz.closeHour-biz.openHour)*60:0;
+ const busyMin=dayAppts.reduce((t,a)=>t+(a.endMin-a.startMin),0);
+ const ocup=openMin?Math.min(100,Math.round(busyMin/openMin*100)):0;
+ const tickets=real.filter(a=>a.status==='done');
+ const clientes=new Set(real.map(a=>a.clientPhone||a.clientName)).size;
+ // huecos libres hoy desde ahora
+ const gaps:any[]=[];{let cur=Math.max(biz.openHour*60,nowMin);const sorted=[...dayAppts].sort((x,y)=>x.startMin-y.startMin);
+  for(const a of sorted){if(a.startMin>cur)gaps.push({from:cur,to:a.startMin});cur=Math.max(cur,a.endMin);}
+  if(cur<biz.closeHour*60)gaps.push({from:cur,to:biz.closeHour*60});}
+ const huecoMin=gaps.reduce((t,g)=>t+(g.to-g.from),0);
+ const fmtDur=(m:number)=>m>=60?`${Math.floor(m/60)} h${m%60?` ${m%60} min`:''}`:`${m} min`;
+ const publicUrl=`${location.origin}/${biz.slug}`;
+ const waPhone=(ph:string)=>{const d=(ph||'').replace(/\D/g,'');return d.length===9?'34'+d:d;};
+ const dateLabel=new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'numeric',month:'short'}).format(now);
+ async function setStatus(id:string,status:string){const r=await fetch(`/api/appointments/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  const data=await r.json();setMsg(data.offer?`Hueco ofrecido a ${data.offer.clientName}.`:'');load();}
+ async function createAppt(e:any){e.preventDefault();const[h,m]=form.time.split(':').map(Number);
+  const body=sheet==='bloquear'?{block:true,label:form.label,date:form.date,startMin:h*60+m,durationMin:Number(form.durationMin)}
+   :{clientName:form.clientName,clientPhone:form.clientPhone,serviceId:form.serviceId||services[0]?.id,date:form.date,startMin:h*60+m};
+  const r=await fetch('/api/appointments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();if(r.ok){setSheet('');setMsg(sheet==='bloquear'?'Tiempo bloqueado.':'Cita creada.');load();}else setMsg(d.error||'No se pudo crear.');}
+ async function saveService(e:any){e.preventDefault();const url=editId?`/api/services/${editId}`:'/api/services';
+  await fetch(url,{method:editId?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(svcForm)});
+  setSvcForm({name:'',price:'',durationMin:30,featured:false,offerPrice:''});setEditId(null);load();}
+ async function offerAction(id:string,action:string){const r=await fetch(`/api/offers/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+  const d=await r.json();setMsg(r.ok?'Hecho.':d.error);load();}
+ async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
+ function applyTheme(t:string){setTheme(t);if(t==='sistema'){localStorage.removeItem('mh-theme');delete document.documentElement.dataset.theme;}
+  else{localStorage.setItem('mh-theme',t);document.documentElement.dataset.theme=t;}}
+ const Row=({a}:any)=>(<div className="listrow"><div style={{flex:1}}><b className="nexttime">{fmtMin(a.startMin)}</b> · {a.clientName}
+   <br/><span className="muted small">{svcName(a.serviceId)} · {a.endMin-a.startMin} min</span></div>
+   <span className={`pill ${a.status}`}>{STATUS[a.status]}</span>
+   {a.status==='booked'&&<><button className="btn small secondary" onClick={()=>setStatus(a.id,'done')}>Finalizar</button>
+   <button className="btn small danger" onClick={()=>setStatus(a.id,'cancelled')}>Cancelar</button></>}
+   {a.status==='blocked'&&<button className="btn small danger" onClick={()=>setStatus(a.id,'cancelled')}>Quitar</button>}</div>);
+ const metrics:[string,string,string][]=[['Facturación',eur(cobrado),`Cobrado hoy ${eur(cobrado)} · Previsto ${eur(previsto)} · Pendiente ${eur(previsto-cobrado)}`],
+  ['Ocupación',openMin?`${ocup} %`:'—',`${fmtDur(busyMin)} ocupados de ${fmtDur(openMin)} disponibles hoy`],
+  ['Reservas',String(real.length),`${real.length===1?'1 reserva':'Reservas'} hoy: ${real.filter(a=>a.status==='booked').length} pendientes, ${tickets.length} finalizadas`],
+  ['Ticket medio',tickets.length?eur(Math.round(cobrado/tickets.length)):'—',tickets.length?`Sobre ${tickets.length} ${tickets.length===1?'ticket cobrado':'tickets cobrados'} hoy`:'Sin tickets cobrados hoy todavía'],
+  ['Clientes',String(clientes),`${clientes} ${clientes===1?'persona con cita':'personas con cita'} hoy`],
+  ['Huecos',fmtDur(huecoMin),gaps.length?gaps.map(g=>`${fmtMin(g.from)}–${fmtMin(g.to)}`).join(' · '):'Sin huecos hoy']];
+ return(<main className="wrap">
+  {msg&&<div className="success" role="status">{msg}</div>}
+  {tab==='hoy'&&<>
+   <div className="toprow"><h1>Hoy</h1><span className="datebtn">{dateLabel}</span></div>
+   <div className="sectionhead"><h2>{inCourse?'En curso':'Próxima cita'}</h2>{next&&<span className="rel">{rel}</span>}</div>
+   {next?<>
+    <div className="nextcard"><span className="bar"/><span className="nexttime">{fmtMin(next.startMin)}</span>
+     <button type="button" className="nextmain" aria-expanded={nextOpen} onClick={()=>setNextOpen(!nextOpen)}>
+      <b>{next.clientName}</b><span>{svcName(next.serviceId)} · {next.endMin-next.startMin} min</span></button>
+     {inCourse?<button className="btn small" onClick={()=>setStatus(next.id,'done')}>Finalizar</button>
+      :<button className="btn small secondary" onClick={()=>setNextOpen(!nextOpen)}>Ver cita</button>}
+     <button type="button" className="chev" aria-label={nextOpen?'Plegar':'Desplegar'} onClick={()=>setNextOpen(!nextOpen)}>{nextOpen?'▴':'▾'}</button></div>
+    {nextOpen&&<div className="detail"><p className="muted small">{fmtMin(next.startMin)}–{fmtMin(next.endMin)} · {STATUS[next.status]} · código {next.code}
+      {svc(next.serviceId)&&<> · {eur(priceOf(next))}</>}<br/>{next.clientPhone}</p>
+     <div className="row"><a className="btn small secondary" href={`tel:${next.clientPhone}`}>Llamar</a>
+      <a className="btn small secondary" target="_blank" href={`https://wa.me/${waPhone(next.clientPhone)}`}>WhatsApp</a>
+      <button className="btn small danger" onClick={()=>setStatus(next.id,'cancelled')}>Cancelar cita</button></div></div>}
+   </>:<p className="muted">Sin próximas citas. Crea una o comparte tu enlace.</p>}
+   <div className="actions2"><button className="btn" onClick={()=>setSheet('nueva')}>+ Nueva cita</button>
+    <button className="btn secondary" onClick={()=>setSheet('bloquear')}>Bloquear</button></div>
+   {sheet&&<form className="card" onSubmit={createAppt}><h2>{sheet==='bloquear'?'Bloquear tiempo':'Nueva cita'}</h2>
+    {sheet==='nueva'?<><label>Nombre<input required value={form.clientName} onChange={e=>setForm({...form,clientName:e.target.value})}/></label>
+     <label>Teléfono<input type="tel" value={form.clientPhone} onChange={e=>setForm({...form,clientPhone:e.target.value})}/></label>
+     <label>Servicio<select value={form.serviceId||services[0]?.id||''} onChange={e=>setForm({...form,serviceId:e.target.value})}>
+      {services.map(s=><option key={s.id} value={s.id}>{s.name} · {s.durationMin} min · {eur(s.offerPriceCents??s.priceCents)}</option>)}</select></label></>
+    :<><label>Motivo<input value={form.label} onChange={e=>setForm({...form,label:e.target.value})} placeholder="Descanso"/></label>
+     <label>Duración (min)<input type="number" min="5" step="5" value={form.durationMin} onChange={e=>setForm({...form,durationMin:e.target.value})}/></label></>}
+    <div className="row"><label>Día<input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
+     <label>Hora<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label></div>
+    <div className="row"><button className="btn">{sheet==='bloquear'?'Bloquear':'Crear cita'}</button>
+     <button type="button" className="btn secondary" onClick={()=>setSheet('')}>Cerrar</button></div></form>}
+   <div className="metrics">{metrics.map(([label,value,detail])=>(
+    <button key={label} className="metric" onClick={()=>setMetric(metric===label?'':label)} aria-expanded={metric===label}>
+     <span>{label}<i>›</i></span><b>{value}</b></button>))}</div>
+   {metric&&<p className="muted small" style={{marginTop:10}}>{metrics.find(m=>m[0]===metric)?.[2]}</p>}
+   <div className="sectionhead"><h2>Huecos de hoy</h2><button className="datebtn" style={{color:'var(--accent)'}} onClick={()=>setTab('agenda')}>Ver agenda</button></div>
+   {gaps.length===0?<p className="muted">Sin huecos hoy.</p>:gaps.slice(0,3).map((g,i)=>(
+    <div className="listrow" key={i}><div style={{flex:1}}><b className="nexttime">{fmtMin(g.from)} – {fmtMin(g.to)}</b>
+     <br/><span className="muted small">{fmtDur(g.to-g.from)} disponible</span></div>
+     <button className="chev" aria-label="Reservar en este hueco" onClick={()=>{setForm({...form,date:today,time:fmtMin(g.from)});setSheet('nueva');}}>+</button></div>))}
+  </>}
+  {tab==='agenda'&&<><div className="toprow"><h1>Agenda</h1>
+    <button className="btn small" onClick={()=>{setTab('hoy');setSheet('nueva');}}>+ Nueva cita</button></div>
+   <div className="row">{[['dia','Día'],['semana','Semana']].map(([k,l])=>(<button key={k} className={`slot ${agendaView===k?'on':''}`} onClick={()=>setAgendaView(k)}>{l}</button>))}</div>
+   <label>Día<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
+   {agendaView==='semana'&&<div className="card">{Array.from({length:7},(_,i)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7)+i);
+     const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+     const n=appts.filter(a=>a.date===iso&&a.status==='booked').length;
+     return <button key={iso} className="listrow" onClick={()=>{setDate(iso);setAgendaView('dia');}}>
+      <span style={{flex:1}}><b>{new Intl.DateTimeFormat('es-ES',{weekday:'short',day:'numeric',month:'short'}).format(d)}</b></span>
+      <span className="muted small">{n} {n===1?'cita':'citas'}</span></button>;})}</div>}
+   {agendaView==='dia'&&date===today&&<p className="muted small">— Hora actual {fmtMin(nowMin)}</p>}
+   {appts.filter(a=>a.date===date&&a.status!=='cancelled').length===0&&<p className="muted">Sin citas ese día.</p>}
+   {appts.filter(a=>a.date===date&&a.status!=='cancelled').map(a=><Row key={a.id} a={a}/>)}</>}
+  {tab==='clientes'&&<><h1>Clientes</h1>
+   {[...new Map(appts.filter(a=>a.status!=='blocked').map(a=>[a.clientPhone||a.clientName,a])).values()].length===0&&<p className="muted">Aún no hay clientes con reserva.</p>}
+   {[...new Map(appts.filter(a=>a.status!=='blocked').map(a=>[a.clientPhone||a.clientName,a])).values()].map((a:any)=>(
+    <div className="listrow" key={a.id}><div style={{flex:1}}><b>{a.clientName}</b>
+     <br/><span className="muted small">Última cita {a.date} · {svcName(a.serviceId)}</span></div>
+     {a.clientPhone&&<a className="btn small secondary" href={`tel:${a.clientPhone}`}>Llamar</a>}</div>))}</>}
+  {tab==='servicios'&&<><div className="toprow"><h1>Servicios</h1></div>
+   <input type="search" placeholder="Buscar servicio" value={q} onChange={e=>setQ(e.target.value)} aria-label="Buscar servicio"/>
+   {services.filter(s=>s.name.toLowerCase().includes(q.toLowerCase())).map(s=>(<button className="listrow" key={s.id} onClick={()=>{setEditId(s.id);setSvcForm({name:s.name,price:s.priceCents/100,durationMin:s.durationMin,featured:s.featured,offerPrice:s.offerPriceCents!=null?s.offerPriceCents/100:'',active:s.active});}}>
+    <div style={{flex:1}}><b>{s.name}</b>{s.featured&&<> <span className="pill">Destacado</span></>}{!s.active&&<> <span className="pill cancelled">Oculto</span></>}
+     <br/><span className="muted small">{s.durationMin} min · {s.active?'Online':'Oculto'}</span></div>
+    <span className="price">{s.offerPriceCents!=null&&<span className="strike">{eur(s.priceCents)}</span>}{eur(s.offerPriceCents??s.priceCents)}</span></button>))}
+   <form className="card" onSubmit={saveService}><h2>{editId?'Editar servicio':'+ Nuevo servicio'}</h2>
+    <label>Nombre<input required value={svcForm.name} onChange={e=>setSvcForm({...svcForm,name:e.target.value})}/></label>
+    <div className="row"><label>Precio €<input type="number" step="0.5" min="0" value={svcForm.price} onChange={e=>setSvcForm({...svcForm,price:e.target.value})}/></label>
+     <label>Duración min<input type="number" min="5" step="5" value={svcForm.durationMin} onChange={e=>setSvcForm({...svcForm,durationMin:e.target.value})}/></label>
+     <label>Oferta €<input type="number" step="0.5" min="0" value={svcForm.offerPrice} onChange={e=>setSvcForm({...svcForm,offerPrice:e.target.value})}/></label></div>
+    <label className="small"><input type="checkbox" style={{width:'auto'}} checked={svcForm.featured} onChange={e=>setSvcForm({...svcForm,featured:e.target.checked})}/> Destacar</label>
+    {editId&&<label className="small" style={{marginLeft:14}}><input type="checkbox" style={{width:'auto'}} checked={svcForm.active!==false} onChange={e=>setSvcForm({...svcForm,active:e.target.checked})}/> Visible</label>}
+    <button className="btn full" style={{marginTop:10}}>{editId?'Guardar cambios':'Añadir servicio'}</button></form>
+   <div className="row"><button className="btn secondary" onClick={()=>{navigator.clipboard?.writeText(publicUrl);setMsg('Enlace del catálogo copiado.');}}>Copiar enlace</button><a className="btn secondary" href={`/${biz.slug}`} target="_blank">Ver como cliente</a></div></>}
+  {tab==='mas'&&<><h1>Más</h1><p className="muted">{biz.name}</p>
+   <h2>Reservas</h2>
+   <div className="listrow"><div style={{flex:1}}><b>Enlace de reservas</b><br/><span className="muted small" style={{wordBreak:'break-all'}}>{publicUrl}</span></div>
+    <button className="btn small secondary" onClick={()=>{navigator.clipboard?.writeText(publicUrl);setMsg('Enlace copiado.');}}>Copiar</button>
+    <a className="btn small secondary" href={`/${biz.slug}`} target="_blank">Ver</a></div>
+   <h2>Gestión · Lista de espera ({waitlist.filter(w=>w.status==='waiting').length})</h2>
+   {offers.filter(o=>o.status==='pending').map(o=>{const w=waitlist.find(x=>x.id===o.waitlistId);
+    return <div className="listrow" key={o.id}><div style={{flex:1}}><b>{w?.clientName||'Cliente'}</b>
+     <br/><span className="muted small">Hueco {o.date} {fmtMin(o.startMin)}</span></div>
+     <button className="btn small" onClick={()=>offerAction(o.id,'accept')}>Confirmar</button>
+     <button className="btn small danger" onClick={()=>offerAction(o.id,'reject')}>Rechazar</button></div>;})}
+   {waitlist.map((w,i)=>(<div className="listrow" key={w.id}><div style={{flex:1}}><b>{i+1}. {w.clientName}</b>
+     <br/><span className="muted small">{w.status}{w.serviceId?` · ${svcName(w.serviceId)}`:''}</span></div></div>))}
+   <h2>Gestión · Horario</h2>
+   <form className="card" onSubmit={saveHours}><div className="row">
+    <label>Abre<input type="number" min="0" max="23" value={biz.openHour} onChange={e=>setBiz({...biz,openHour:Number(e.target.value)})}/></label>
+    <label>Cierra<input type="number" min="1" max="24" value={biz.closeHour} onChange={e=>setBiz({...biz,closeHour:Number(e.target.value)})}/></label></div>
+    <div className="row">{DAYS.map((label,i)=>(<button type="button" key={i} className={`slot ${biz.openDays.includes(i)?'on':''}`}
+     onClick={()=>setBiz({...biz,openDays:biz.openDays.includes(i)?biz.openDays.filter((x:number)=>x!==i):[...biz.openDays,i]})}>{label}</button>))}</div>
+    <button className="btn full" style={{marginTop:14}}>Guardar horario</button></form>
+   <h2>Preferencias · Apariencia</h2>
+   <div className="row">{[['sistema','Sistema'],['light','Claro'],['dark','Oscuro']].map(([k,label])=>(
+    <button key={k} className={`slot ${theme===k?'on':''}`} onClick={()=>applyTheme(k)}>{label}</button>))}</div>
+   <button className="btn secondary full" style={{marginTop:20}} onClick={async()=>{await fetch('/api/auth/logout',{method:'POST'});location.href='/';}}>Salir</button></>}
+  <nav className="bottomnav" aria-label="Principal">{NAV.map(([k,label,d])=>(
+   <button key={k} className={tab===k?'on':''} aria-current={tab===k?'page':undefined} onClick={()=>setTab(k)}><I d={d}/>{label}</button>))}</nav>
+ </main>);
 }
