@@ -7,8 +7,8 @@ import crypto from 'crypto';
 // - Archivo JSON local si no existe        -> solo desarrollo/prueba.
 //   En Vercel sin DATABASE_URL el filesystem es efímero: los datos se pierden.
 
-export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string };
-export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean };
+export type Business = { id: string; name: string; slug: string; email: string; passwordHash: string; openHour: number; closeHour: number; openDays: number[]; createdAt: string; themeColor?: string|null; address?: string|null; coverUrl?: string|null };
+export type Service = { id: string; businessId: string; name: string; priceCents: number; durationMin: number; featured: boolean; offerPriceCents: number | null; active: boolean; photoUrl?: string|null };
 export type Appointment = { id: string; businessId: string; serviceId: string; clientName: string; clientPhone: string; clientEmail?: string | null; date: string; startMin: number; endMin: number; status: string; code: string; createdAt: string };
 export type WaitlistEntry = { id: string; businessId: string; serviceId: string | null; clientName: string; clientPhone: string; clientEmail?: string | null; preferredDate: string | null; status: string; createdAt: string };
 export type Offer = { id: string; businessId: string; waitlistId: string; date: string; startMin: number; expiresAt: string; status: string; createdAt: string };
@@ -34,6 +34,10 @@ async function db() {
         CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE, waitlist_id TEXT NOT NULL, date TEXT NOT NULL, start_min INT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
         ALTER TABLE appointments ADD COLUMN IF NOT EXISTS client_email TEXT;
         ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS client_email TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS theme_color TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS address TEXT;
+        ALTER TABLE businesses ADD COLUMN IF NOT EXISTS cover_url TEXT;
+        ALTER TABLE services ADD COLUMN IF NOT EXISTS photo_url TEXT;
         CREATE INDEX IF NOT EXISTS idx_appt_biz_date ON appointments(business_id, date);
       `);
     })();
@@ -41,8 +45,8 @@ async function db() {
   await schemaReady;
   return pool;
 }
-const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at) });
-const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active });
+const bRow = (r: any): Business => ({ id: r.id, name: r.name, slug: r.slug, email: r.email, passwordHash: r.password_hash, openHour: r.open_hour, closeHour: r.close_hour, openDays: JSON.parse(r.open_days), createdAt: String(r.created_at), themeColor: r.theme_color ?? null, address: r.address ?? null, coverUrl: r.cover_url ?? null });
+const sRow = (r: any): Service => ({ id: r.id, businessId: r.business_id, name: r.name, priceCents: r.price_cents, durationMin: r.duration_min, featured: r.featured, offerPriceCents: r.offer_price_cents, active: r.active, photoUrl: r.photo_url ?? null });
 const aRow = (r: any): Appointment => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, date: r.date, startMin: r.start_min, endMin: r.end_min, status: r.status, code: r.code, createdAt: String(r.created_at) });
 const wRow = (r: any): WaitlistEntry => ({ id: r.id, businessId: r.business_id, serviceId: r.service_id, clientName: r.client_name, clientPhone: r.client_phone, clientEmail: r.client_email ?? null, preferredDate: r.preferred_date, status: r.status, createdAt: String(r.created_at) });
 const oRow = (r: any): Offer => ({ id: r.id, businessId: r.business_id, waitlistId: r.waitlist_id, date: r.date, startMin: r.start_min, expiresAt: new Date(r.expires_at).toISOString(), status: r.status, createdAt: String(r.created_at) });
