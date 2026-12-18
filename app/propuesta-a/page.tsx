@@ -1,4 +1,5 @@
-import { Bricolage_Grotesque, Manrope } from 'next/font/google';
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/manrope';
 import {
   ArrowRight, MagnifyingGlass, ClockCountdown, BellRinging, CalendarCheck, Star, Queue, CalendarDots, Check, Scissors, ShareNetwork, Storefront,
 } from '@phosphor-icons/react/dist/ssr';
@@ -9,8 +10,6 @@ import SalonSearch from '../components/SalonSearch';
 import { SHOT_HOY, SHOT_AGENDA, SHOT_RESERVAS, SHOT_CONFIRMACION } from '@/lib/shots';
 import s from './noir.module.css';
 
-const display = Bricolage_Grotesque({ subsets: ['latin'], weight: ['500', '600', '700', '800'], variable: '--f-display' });
-const body = Manrope({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--f-body' });
 
 export const metadata = {
   title: 'MAVIA HAIR | Reservas online para barberías (propuesta A)',
@@ -40,7 +39,7 @@ const faqs = [
 
 export default function PropuestaA() {
   return (
-    <main className={`${s.page} ${display.variable} ${body.variable}`}>
+    <main className={s.page}>
       <Reveal />
       <header className={s.nav}>
         <a href="/propuesta-a" className={s.brand} aria-label="MAVIA HAIR, inicio">

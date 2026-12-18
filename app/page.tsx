@@ -1,4 +1,4 @@
-import { Onest } from 'next/font/google';
+import '@fontsource-variable/onest';
 import {
   ArrowRight, MagnifyingGlass, UserCircleMinus, DeviceMobile, CalendarCheck, Check, X, ClockCounterClockwise, ArrowsClockwise, CheckCircle,
 } from '@phosphor-icons/react/dist/ssr';
@@ -9,7 +9,6 @@ import SalonSearch from './components/SalonSearch';
 import { SHOT_HOY, SHOT_AGENDA, SHOT_RESERVAS, SHOT_CONFIRMACION } from '@/lib/shots';
 import s from './studio.module.css';
 
-const sans = Onest({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--f-sans' });
 
 export const metadata = {
   title: 'MAVIA HAIR | Reservas online para barberías: tu agenda se llena sola',
@@ -33,7 +32,7 @@ const faqs = [
 
 export default function Home() {
   return (
-    <main className={`${s.page} ${sans.variable}`}>
+    <main className={s.page}>
       <Reveal />
       <header className={s.nav}>
         <a href="/" className={s.brand} aria-label="MAVIA HAIR, inicio"><span className={s.mark} aria-hidden="true">M</span>MAVIA HAIR</a>
