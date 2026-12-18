@@ -64,7 +64,7 @@ export default function Panel(){
  async function offerAction(id:string,action:string){const r=await fetch(`/api/offers/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
   const d=await r.json();setMsg(r.ok?'Hecho.':d.error);load();}
  async function saveHours(e:any){e.preventDefault();await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({openHour:biz.openHour,closeHour:biz.closeHour,openDays:biz.openDays})});setMsg('Horario guardado.');load();}
- async function saveBrand(){const r=await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({themeColor:biz.themeColor||'',address:biz.address||'',coverUrl:biz.coverUrl||''})});setMsg(r.ok?'Marca guardada: se usa en reservas, correos y calendario.':'No se pudo guardar la marca.');if(r.ok)load();}
+ async function saveBrand(){const r=await fetch('/api/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({themeColor:biz.themeColor||'',address:biz.address||'',coverUrl:biz.coverUrl||'',ownerName:biz.ownerName||'',professionals:Array.isArray(biz.professionals)?biz.professionals.join(', '):(biz.professionals||'')})});setMsg(r.ok?'Marca guardada: se usa en reservas, correos y calendario.':'No se pudo guardar la marca.');if(r.ok)load();}
  async function toggle2fa(enabled:boolean,code?:string,challengeId?:string){const r=await fetch('/api/auth/2fa',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,code,challengeId})});const d=await r.json().catch(()=>({}));
   if(r.status===202&&d.stepUpRequired){const c=prompt(`Te hemos enviado un código a ${d.maskedEmail}. Escríbelo para desactivar la verificación:`);if(c)toggle2fa(false,c,d.challengeId);return;}
   setMsg(r.ok?(enabled?'Verificación en dos pasos activada.':'Verificación en dos pasos desactivada.'):(d.error||'No se pudo cambiar.'));load();}
@@ -181,6 +181,8 @@ export default function Panel(){
    <div className="card">
     <label>Color de tu salón<input type="color" value={/^#[0-9a-f]{6}$/i.test(biz.themeColor||'')?biz.themeColor:'#2451DC'} onChange={e=>setBiz({...biz,themeColor:e.target.value})} style={{height:48,padding:4}}/></label>
     <label>Dirección (sale en la reserva, el correo y el calendario)<input value={biz.address||''} onChange={e=>setBiz({...biz,address:e.target.value})} placeholder="Calle Mayor 1, Cuenca"/></label>
+    <label>Tu nombre (para que te encuentren en el buscador)<input value={biz.ownerName||''} onChange={e=>setBiz({...biz,ownerName:e.target.value})} placeholder="Ej. Roberto"/></label>
+    <label>Equipo / profesionales (separados por comas)<input value={Array.isArray(biz.professionals)?biz.professionals.join(', '):(biz.professionals||'')} onChange={e=>setBiz({...biz,professionals:e.target.value})} placeholder="Ej. Roberto, Lucía, Marco"/></label>
     <label>Foto de portada / logo (URL https)<input type="url" value={biz.coverUrl||''} onChange={e=>setBiz({...biz,coverUrl:e.target.value})} placeholder="https://…"/></label>
     <p className="muted small">Los correos salen con tu nombre y color desde el dominio de MAVIA; si el cliente responde, te llega a {biz.email}.</p>
     <button className="btn small" onClick={saveBrand}>Guardar marca</button>

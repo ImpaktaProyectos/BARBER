@@ -51,18 +51,32 @@ export default function SalonSearch() {
           <span aria-hidden="true">→</span>
         </a>
       )}
-      <label className="finder-label" htmlFor="finder-q">Busco barbería</label>
+      <div className="finder-head">
+        <label className="finder-label" htmlFor="finder-q">Encuentra tu barbería</label>
+        <p>Busca como quieras: por el <b>nombre de la barbería</b>, el <b>nombre de tu peluquero o barbero</b>, tu <b>ciudad</b> o el <b>servicio</b> que necesitas.</p>
+      </div>
       <div className="finder-box">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input id="finder-q" value={q} onChange={(e) => search(e.target.value)} placeholder="Nombre, ciudad o servicio (ej. corte, Cuenca…)"
-          autoComplete="off" enterKeyHint="search" />
+        <input id="finder-q" value={q} onChange={(e) => search(e.target.value)} placeholder="Ej. Barbería Norte, Roberto, Cuenca o corte…"
+          autoComplete="off" enterKeyHint="search" aria-describedby="finder-help" />
+        {q && <button type="button" className="finder-clear" aria-label="Borrar búsqueda" onClick={() => search('')}>×</button>}
       </div>
-      <p className="muted small">Sin crear cuenta: elige tu salón, el servicio y la hora. Solo te pedimos nombre y teléfono al confirmar.</p>
-      {busy && <p className="muted small" role="status">Buscando…</p>}
+      <div className="finder-chips" id="finder-help" aria-label="Ejemplos de búsqueda">
+        {[['Nombre del salón','barbería'],['Peluquero','Roberto'],['Ciudad','Cuenca'],['Corte','corte'],['Barba','barba'],['Tinte','tinte']].map(([label,v])=>(
+          <button key={label} type="button" onClick={() => search(v)}>{label}</button>))}
+      </div>
+      <p className="muted small finder-note">Sin crear cuenta: elige tu salón, el servicio y la hora. Solo te pedimos nombre y teléfono al confirmar.</p>
+      {busy && <p className="muted small" role="status">Buscando salones…</p>}
       {results !== null && !busy && results.length === 0 && (
-        <p className="muted small">No encontramos salones con eso todavía. Prueba con el nombre o la ciudad, o pide a tu barbería su enlace directo.</p>
+        <div className="finder-empty" role="status">
+          <b>No encontramos salones con «{q}» todavía</b>
+          <p>Prueba solo con el nombre de tu peluquero, tu ciudad o un servicio como «corte». Si tu barbería te dio su enlace directo, ábrelo y guárdalo en tu pantalla de inicio.</p>
+          <div className="finder-chips">{['corte','barba','tinte'].map(v=><button key={v} type="button" onClick={()=>search(v)}>Buscar {v}</button>)}</div>
+        </div>
       )}
       {results && results.length > 0 && (
+        <>
+        <p className="finder-count" role="status">{results.length} {results.length===1?'salón encontrado':'salones encontrados'} · toca para reservar</p>
         <div className="finder-results">
           {results.map((r) => (
             <a key={r.slug} className="finder-card" href={'/' + r.slug}>
@@ -70,13 +84,16 @@ export default function SalonSearch() {
                 <span className="finder-thumb" style={{ background: r.themeColor || '#2451DC' }} aria-hidden="true">{r.name.slice(0, 1)}</span>}
               <span className="finder-main">
                 <b>{r.name}</b>
+                {r.professionals?.length>0 && <small className="finder-pro">Con {r.professionals.join(', ')}</small>}
                 {r.address && <small>{r.address}</small>}
                 <small>{r.services.map((s: any) => s.name).join(' · ')}{r.serviceCount > r.services.length ? '…' : ''}</small>
+                {r.matchedBy?.length>0 && <span className="finder-match">Coincide por {r.matchedBy.map((m:string)=>({salon:'nombre del salón',profesional:'peluquero',ciudad:'ciudad',servicio:'servicio'} as any)[m]).join(' · ')}</span>}
               </span>
               <span className="finder-price"><small>desde</small><b>{eur(r.fromPriceCents)}</b><span className="finder-go">Reservar →</span></span>
             </a>
           ))}
         </div>
+        </>
       )}
       {saved && (
         <p className="muted small">Tus datos están guardados solo en este dispositivo ({saved.name}) para reservar más rápido.{' '}
