@@ -156,7 +156,7 @@ export function mountStudio(canvas: HTMLCanvasElement, host: HTMLElement, reduce
       tl.mesh.position.y = 0.09 + tl.p * 0.05;
       (tl.check.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (tl.p - 0.5) * 2);
     }
-    cur.x += (target.x - cur.x) * 0.04;
+    cur.x += (target.x - cur.x) * (1 - Math.exp(-dt * 2.6));
     board.rotation.y = cur.x * 0.1 + Math.sin(t * 0.25) * 0.03;
     renderer.render(scene, camera);
   }, reduced);

@@ -89,8 +89,9 @@ export function mountNoir(canvas: HTMLCanvasElement, host: HTMLElement, reduced:
       const front = Math.sin(a) > -0.2 ? 1 : 0.35;
       tk.g.scale.setScalar(0.78 * (0.85 + 0.15 * front));
     });
-    cur.x += (target.x - cur.x) * 0.05;
-    cur.y += (target.y - cur.y) * 0.05;
+    const damp = 1 - Math.exp(-dt * 3.2);
+    cur.x += (target.x - cur.x) * damp;
+    cur.y += (target.y - cur.y) * damp;
     rig.rotation.y = cur.x * 0.18;
     rig.rotation.x = cur.y * 0.08;
     renderer.render(scene, camera);
